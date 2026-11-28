@@ -243,10 +243,7 @@ func TestTransportEdges(t *testing.T) {
 		resp, _ := c.Get("http://engine/x")
 		done <- resp
 	}()
-	for len(pendingIDs(tr)) == 0 {
-		time.Sleep(time.Millisecond)
-	}
-	id := pendingIDs(tr)[0]
+	id := awaitNewest(t, tr, 0)
 	tr.Deliver(Message{T: TypeEnd, ID: id, Err: ""}) // ended before a head
 	resp := <-done
 	if resp.StatusCode != http.StatusBadGateway {
@@ -259,10 +256,7 @@ func TestTransportEdges(t *testing.T) {
 		resp, _ := c.Get("http://engine/y")
 		done <- resp
 	}()
-	for len(pendingIDs(tr)) == 0 {
-		time.Sleep(time.Millisecond)
-	}
-	id = pendingIDs(tr)[0]
+	id = awaitNewest(t, tr, id)
 	tr.Deliver(Message{T: TypeHead, ID: id, Status: 200, Header: map[string]string{"A": "b"}})
 	tr.Deliver(Message{T: TypeHead, ID: id, Status: 500})
 	resp = <-done
@@ -278,10 +272,7 @@ func TestTransportEdges(t *testing.T) {
 		resp, _ := c.Get("http://engine/z")
 		done <- resp
 	}()
-	for len(pendingIDs(tr)) == 0 {
-		time.Sleep(time.Millisecond)
-	}
-	id = pendingIDs(tr)[0]
+	id = awaitNewest(t, tr, id)
 	tr.Deliver(Message{T: TypeHead, ID: id, Status: 200})
 	resp = <-done
 	tr.Deliver(Message{T: TypeData, ID: id, Data: make([]byte, MaxBuffered)})
@@ -296,21 +287,14 @@ func TestTransportEdges(t *testing.T) {
 		resp, _ := c.Get("http://engine/w")
 		done <- resp
 	}()
-	for len(pendingIDs(tr)) == 0 {
-		time.Sleep(time.Millisecond)
-	}
-	go func() {
-		id := pendingIDs(tr)[0]
-		tr.Deliver(Message{T: TypeHead, ID: id, Status: 200})
-	}()
+	wid := awaitNewest(t, tr, id)
+	tr.Deliver(Message{T: TypeHead, ID: wid, Status: 200})
 	resp = <-done
 	go func() {
 		resp, _ := c.Get("http://engine/v")
 		done <- resp
 	}()
-	for len(pendingIDs(tr)) < 2 {
-		time.Sleep(time.Millisecond)
-	}
+	awaitNewest(t, tr, wid)
 	tr.Shutdown()
 	if r := <-done; r.StatusCode != http.StatusBadGateway {
 		t.Errorf("shutdown status = %d", r.StatusCode)
@@ -344,12 +328,25 @@ func mustReq(method string, body io.ReadCloser) *http.Request {
 	return r
 }
 
-func pendingIDs(t *Transport) []int {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	var ids []int
-	for id := range t.pending {
-		ids = append(ids, id)
+// awaitNewest waits for a pending request newer than id `after` and returns
+// its id. Ids only grow, and t.pending is a map: taking "the first" entry
+// picked a stale request at random and hung the test forever. The wait is
+// bounded so a missing request fails fast with a message.
+func awaitNewest(tb testing.TB, t *Transport, after int) int {
+	tb.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		t.mu.Lock()
+		newest := 0
+		for id := range t.pending {
+			newest = max(newest, id)
+		}
+		t.mu.Unlock()
+		if newest > after {
+			return newest
+		}
+		time.Sleep(time.Millisecond)
 	}
-	return ids
+	tb.Fatalf("no request newer than id %d became pending within 30s", after)
+	return 0
 }
