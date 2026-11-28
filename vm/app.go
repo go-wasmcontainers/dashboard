@@ -197,6 +197,13 @@ func (a *App) read(ctx context.Context) snapshot {
 			}
 			// An engine from v0.52.0 types the egress in the list itself.
 			if e, ok := EgressOf(n); ok {
+				// A typed Logs:false cannot tell absent from false or from a
+				// repeated name: read the document for that one statement.
+				if e.GatewayKind != "" && !e.Logs {
+					if raw, err := a.eng.NetworkInspect(ctx, n.Name); err == nil {
+						e = ReconcileLogs(e, raw)
+					}
+				}
 				s.egress[n.Name] = e
 				continue
 			}

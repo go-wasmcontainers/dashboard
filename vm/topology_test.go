@@ -103,7 +103,7 @@ func TestGraphEgress(t *testing.T) {
 	}{
 		"e:open":    {EdgeNormal, "egress via relay gateway, 3 hosts allowed"},
 		"e:closed":  {EdgeDenied, "no egress"},
-		"e:sealed":  {EdgeDenied, "internal only: internal network"},
+		"e:sealed":  {EdgeDenied, `internal only: engine reason "internal network"`},
 		"e:down":    {EdgeIdle, "egress via relay gateway (down)"},
 		"e:mystery": {EdgeIdle, "egress unknown"},
 		"e:absent":  {EdgeDenied, "no egress reported"},
@@ -583,7 +583,7 @@ func TestEgressOfTypedMatchesRaw(t *testing.T) {
 		t.Fatal("a typed egress was not used")
 	}
 	raw, _ := json.Marshal(map[string]any{"Egress": n.Egress})
-	if want := ParseEgress(raw); !reflect.DeepEqual(got, want) {
+	if want := ParseEgress(raw); !reflect.DeepEqual(ReconcileLogs(got, raw), want) {
 		t.Errorf("typed %+v, raw %+v", got, want)
 	}
 	if got.Allowed != 2 || got.Policy != "gateway" || got.GatewayState != "up" {

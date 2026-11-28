@@ -226,27 +226,27 @@ func ParseEgress(raw []byte) Egress {
 	// Keys match without regard to case, and a key given twice does not hide the
 	// one that decodes. Each field is decoded on its own: one of the wrong type
 	// is dropped, the others are kept.
-	f, _ := firstObject(top["egress"]) // none: every field below is absent, the zero Egress
+	f := mergedObjects(top["egress"]) // none: every field below is absent, the zero Egress
 	policy, _ := first[string](f["policy"])
 	reason, _ := first[string](f["reason"])
 	allowlist, _ := first[[]struct {
 		Host string `json:"Host"`
 		Port int    `json:"Port"`
 	}](f["allowlist"])
-	counters, _ := firstObject(f["counters"])
+	counters := mergedObjects(f["counters"])
 	d, _ := first[*struct {
 		Host   string `json:"Host"`
 		Reason string `json:"Reason"`
 	}](counters["lastdenied"])
 	in := egressFields{policy: policy, reason: reason, allowed: len(allowlist)}
-	if g, ok := firstObject(f["gateway"]); ok {
-		in.hasGateway = true
-		in.gwKind, _ = first[string](g["kind"])
-		in.gwOperator, _ = first[string](g["operator"])
-		in.gwState, _ = first[string](g["state"])
-		// Logs on its own: a Logs that is not a bool is not a statement.
-		in.logs, in.logsKnown = first[bool](g["logs"])
-	}
+	g := mergedObjects(f["gateway"]) // none: every field below is absent
+	in.gwKind, _ = first[string](g["kind"])
+	in.gwOperator, _ = first[string](g["operator"])
+	in.gwState, _ = first[string](g["state"])
+	// Logs on its own: a Logs that is not a bool is not a statement. Of several
+	// statements any readable true wins (RFC 8259 section 4: the behaviour of
+	// repeated names is unpredictable, so none may reassure).
+	in.logs, in.logsKnown = anyTrue(g["logs"])
 	if d != nil {
 		in.hasDenied, in.deniedHost, in.deniedReason = true, d.Host, d.Reason
 	}
@@ -270,11 +270,10 @@ func jsonFields(raw []byte) (map[string][]json.RawMessage, bool) {
 	}
 	out := map[string][]json.RawMessage{}
 	for dec.More() {
-		k, err := dec.Token()
-		key, isKey := k.(string)
-		if err != nil || !isKey {
-			break
-		}
+		// A token that is no key is an error, and the Decode below then fails
+		// with it: the loop ends there.
+		k, _ := dec.Token()
+		key, _ := k.(string)
 		var v json.RawMessage
 		if dec.Decode(&v) != nil {
 			break
@@ -285,14 +284,32 @@ func jsonFields(raw []byte) (map[string][]json.RawMessage, bool) {
 	return out, true
 }
 
-// firstObject is the fields of the first of the candidates that is an object.
-func firstObject(c []json.RawMessage) (map[string][]json.RawMessage, bool) {
+// mergedObjects is the fields of every candidate that is an object, the
+// candidates of one key kept in document order across all of them: an empty
+// object given first does not hide a later one. A candidate that is not an
+// object adds nothing (jsonFields gives it no fields).
+func mergedObjects(c []json.RawMessage) map[string][]json.RawMessage {
+	out := map[string][]json.RawMessage{}
 	for _, r := range c {
-		if f, ok := jsonFields(r); ok {
-			return f, true
+		f, _ := jsonFields(r)
+		for k, v := range f {
+			out[k] = append(out[k], v...)
 		}
 	}
-	return nil, false
+	return out
+}
+
+// anyTrue reads every candidate that is a bool: known when one is, true when
+// any is true.
+func anyTrue(c []json.RawMessage) (isTrue, known bool) {
+	for _, r := range c {
+		var b bool
+		if string(bytes.TrimSpace(r)) != "null" && json.Unmarshal(r, &b) == nil {
+			known = true
+			isTrue = isTrue || b
+		}
+	}
+	return isTrue, known
 }
 
 // first decodes the first of the candidates that is a T and not null.
@@ -322,7 +339,10 @@ func EgressOf(n engine.Network) (e Egress, ok bool) {
 	}
 	in := egressFields{policy: t.Policy, reason: t.Reason, allowed: len(t.Allowlist)}
 	if g := t.Gateway; g != nil {
-		in.hasGateway, in.gwKind, in.gwOperator, in.gwState, in.logs, in.logsKnown = true, g.Kind, g.Operator, g.State, g.Logs, true
+		// A false Logs here may be an absent or null one, or the loser of a
+		// repeated name: the typed value cannot tell, so only a true is a
+		// statement. ReconcileLogs reads the raw document for the rest.
+		in.gwKind, in.gwOperator, in.gwState, in.logs, in.logsKnown = g.Kind, g.Operator, g.State, g.Logs, g.Logs
 	}
 	if d := t.Counters.LastDenied; d != nil {
 		in.hasDenied, in.deniedHost, in.deniedReason = true, d.Host, d.Reason
@@ -336,11 +356,26 @@ func EgressOf(n engine.Network) (e Egress, ok bool) {
 	return in.build(), true
 }
 
+// ReconcileLogs makes a typed Egress agree with ParseEgress on the privacy
+// statement when the raw inspect document is at hand: the raw reading (any
+// readable true wins, absent says nothing) replaces the typed one. A document
+// that cannot be read leaves the typed Egress as it is.
+func ReconcileLogs(typed Egress, raw []byte) Egress {
+	if typed.Logs && typed.LogsKnown {
+		return typed // a true is already the winning reading
+	}
+	p := ParseEgress(raw)
+	if p.Policy == "" && !p.LogsKnown {
+		return typed
+	}
+	typed.Logs, typed.LogsKnown = p.Logs, p.LogsKnown
+	return typed
+}
+
 // egressFields is the one shape both decoders fill, so one function cleans it.
 type egressFields struct {
 	policy, reason              string
 	allowed                     int
-	hasGateway                  bool
 	gwKind, gwOperator, gwState string
 	hasDenied                   bool
 	deniedHost, deniedReason    string
@@ -350,10 +385,8 @@ type egressFields struct {
 
 func (in egressFields) build() Egress {
 	e := Egress{Policy: Clean(strings.ToLower(in.policy), 16), Reason: Clean(in.reason, 120), Allowed: in.allowed, AllowList: in.allow, Logs: in.logs, LogsKnown: in.logsKnown}
-	if in.hasGateway {
-		e.GatewayKind, e.GatewayState = Clean(in.gwKind, 32), Clean(strings.ToLower(in.gwState), 32)
-		e.Operator = RelayText(in.gwOperator, maxRelayText)
-	}
+	e.GatewayKind, e.GatewayState = Clean(in.gwKind, 32), Clean(strings.ToLower(in.gwState), 32)
+	e.Operator = RelayText(in.gwOperator, maxRelayText)
 	if in.hasDenied {
 		e.DeniedHost, e.DeniedReason = RelayText(in.deniedHost, maxRelayText), RelayText(in.deniedReason, maxRelayText)
 		if e.DeniedHost == "" {
@@ -758,7 +791,9 @@ func egressEdge(nw engine.Network, e Egress) TopoEdge {
 		te.Label += ", destinations logged"
 	}
 	if e.Reason != "" && te.State != EdgeNormal {
-		te.Label += ": " + e.Reason
+		// The reason is the engine's own text: quoted, so it cannot pass for a
+		// sentence of the view's.
+		te.Label += ": engine reason " + quoteASCII(e.Reason)
 	}
 	return te
 }
