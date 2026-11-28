@@ -101,10 +101,10 @@ func TestGraphEgress(t *testing.T) {
 		state TopoEdgeState
 		label string
 	}{
-		"e:open":    {EdgeNormal, "egress via relay gateway, 3 hosts allowed"},
+		"e:open":    {EdgeNormal, `egress via gateway (kind "relay"), 3 hosts allowed`},
 		"e:closed":  {EdgeDenied, "no egress"},
-		"e:sealed":  {EdgeDenied, "internal only: internal network"},
-		"e:down":    {EdgeIdle, "egress via relay gateway (down)"},
+		"e:sealed":  {EdgeDenied, `internal only: engine reason "internal network"`},
+		"e:down":    {EdgeIdle, `egress via gateway (kind "relay") (state "down")`},
 		"e:mystery": {EdgeIdle, "egress unknown"},
 		"e:absent":  {EdgeDenied, "no egress reported"},
 	}
@@ -240,7 +240,7 @@ func TestGraphEgressRelayText(t *testing.T) {
 			Operator: "Lab IT", Allowed: 1, DeniedHost: "x.example.org", DeniedReason: "sni"}},
 	})
 	e, _ := edgeByID(g, "e:class")
-	if e.Label != `egress via relay gateway (operator label "Lab IT"), 1 hosts allowed` || e.State != EdgeNormal {
+	if e.Label != `egress via gateway (kind "relay") (operator label "Lab IT"), 1 hosts allowed` || e.State != EdgeNormal {
 		t.Errorf("edge = %+v", e)
 	}
 	n, _ := g.Node("n:class")
@@ -583,7 +583,7 @@ func TestEgressOfTypedMatchesRaw(t *testing.T) {
 		t.Fatal("a typed egress was not used")
 	}
 	raw, _ := json.Marshal(map[string]any{"Egress": n.Egress})
-	if want := ParseEgress(raw); !reflect.DeepEqual(got, want) {
+	if want := ParseEgress(raw); !reflect.DeepEqual(ReconcileLogs(got, raw), want) {
 		t.Errorf("typed %+v, raw %+v", got, want)
 	}
 	if got.Allowed != 2 || got.Policy != "gateway" || got.GatewayState != "up" {
@@ -617,8 +617,10 @@ func TestRefreshInspectsOnlyWhenEgressIsNotTyped(t *testing.T) {
 			inspected = append(inspected, c)
 		}
 	}
-	if len(inspected) != 1 || inspected[0] != "network inspect old" {
-		t.Errorf("inspected %q, want only the network without a typed egress", inspected)
+	// "old" has no typed egress; "typed" says Logs:false, which is reconciled
+	// once. A typed Logs:true would not be inspected.
+	if len(inspected) != 2 {
+		t.Errorf("inspected %q, want the untyped network and the typed Logs:false one", inspected)
 	}
 }
 
