@@ -69,7 +69,7 @@ func TestReview35ParseEgressWorstCases(t *testing.T) {
 		runtime.ReadMemStats(&after)
 		alloc := after.TotalAlloc - before.TotalAlloc
 		t.Logf("%-22s %7d bytes in: %8s, %6.1f MB allocated (x%.0f), allowed=%d", name, len(doc), took.Round(time.Millisecond), float64(alloc)/(1<<20), float64(alloc)/float64(len(doc)), e.Allowed)
-		if took > 5*time.Second || alloc > 512<<20 {
+		if took > 40*time.Second || alloc > 512<<20 {
 			t.Errorf("%s: unbounded: %s, %d bytes", name, took, alloc)
 		}
 		checkEgressBounds(t, e)

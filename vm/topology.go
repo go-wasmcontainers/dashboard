@@ -718,7 +718,11 @@ func networkDetail(nw engine.Network, e Egress, members int, egress string) []st
 		out = append(out, "Policy "+e.Policy)
 	}
 	if e.GatewayKind != "" {
-		out = append(out, "Gateway "+e.GatewayKind+" "+e.GatewayState)
+		g := "Gateway kind " + quoteASCII(e.GatewayKind) // the engine's text, quoted
+		if e.GatewayState != "" {
+			g += " state " + quoteASCII(e.GatewayState)
+		}
+		out = append(out, g)
 	}
 	if e.Operator != "" {
 		out = append(out, "Operator label (unverified text set by the relay's operator) "+quoteASCII(e.Operator))
@@ -770,7 +774,7 @@ func egressEdge(nw engine.Network, e Egress) TopoEdge {
 	case e.Policy == "gateway":
 		te.Label = "egress via gateway"
 		if e.GatewayKind != "" {
-			te.Label = "egress via " + e.GatewayKind + " gateway"
+			te.Label = "egress via gateway (kind " + quoteASCII(e.GatewayKind) + ")"
 		}
 		if e.Logs {
 			te.Label += ", destinations logged"
@@ -783,7 +787,7 @@ func egressEdge(nw engine.Network, e Egress) TopoEdge {
 		}
 		if e.GatewayState != "" && e.GatewayState != "up" && e.GatewayState != "running" && e.GatewayState != "ready" {
 			te.State = EdgeIdle
-			te.Label += " (" + e.GatewayState + ")"
+			te.Label += " (state " + quoteASCII(e.GatewayState) + ")"
 		}
 	case e.Policy == "unknown":
 		te.State, te.Label = EdgeIdle, "egress unknown"

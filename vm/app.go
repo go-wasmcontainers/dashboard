@@ -189,7 +189,7 @@ type logsEntry struct{ typed, out Egress }
 // conforming engine always types Logs:false, so every poll would inspect every
 // relay network otherwise. A failed inspect is not kept.
 func (a *App) reconciled(ctx context.Context, n engine.Network, typed Egress) Egress {
-	if typed.GatewayKind == "" || typed.Logs {
+	if typed.Logs {
 		return typed
 	}
 	key := n.ID + "/" + n.Name
