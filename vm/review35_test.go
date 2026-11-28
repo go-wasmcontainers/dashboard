@@ -1,10 +1,14 @@
 package vm
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/go-wasmcontainers/engine/api"
 
 	"github.com/go-wasmcontainers/dashboard/engine"
 )
@@ -115,6 +119,90 @@ func TestReview35NonObjectGateway(t *testing.T) {
 	e = ParseEgress([]byte(`{"Egress":{"Policy":"gateway","Gateway":5,"gateway":[],"GATEWAY":{"Kind":"relay","Logs":true}}}`))
 	if e.GatewayKind != "relay" || !e.Logs {
 		t.Errorf("%+v", e)
+	}
+}
+
+// A conforming engine types Logs:false on every relay network: the inspect
+// document is read once per network and again only when that network's typed
+// egress changes, not on every poll.
+func TestReview35ReconcileCachedAcrossPolls(t *testing.T) {
+	h := newHarness(t)
+	n := net("relay", false, nil)
+	n.ID = "id-relay"
+	n.Egress.Policy = "gateway"
+	n.Egress.Gateway = &api.EgressGateway{Kind: "relay", State: "up"}
+	h.f.mu.Lock()
+	h.f.networks, h.f.netErr = []engine.Network{n}, nil
+	h.f.netInspect = `{"Egress":{"Policy":"gateway","Gateway":{"Kind":"relay","Logs":false,"Logs":true}}}`
+	h.f.mu.Unlock()
+	count := func() (c int) {
+		h.f.mu.Lock()
+		defer h.f.mu.Unlock()
+		for _, call := range h.f.calls {
+			if call == "network inspect relay" {
+				c++
+			}
+		}
+		return c
+	}
+	for i := 0; i < 5; i++ {
+		s := h.app.read(context.Background())
+		if e := s.egress["relay"]; !e.Logs || !e.LogsKnown {
+			t.Fatalf("poll %d: %+v (err %v, net err %v, %d networks)", i, e, s.err, s.netErr, len(s.networks))
+		}
+	}
+	if c := count(); c != 1 {
+		t.Fatalf("5 polls inspected %d times, want 1", c)
+	}
+	// The typed egress changes: the document is read again, the new answer used.
+	h.f.mu.Lock()
+	n.Egress.Gateway = &api.EgressGateway{Kind: "relay", State: "down"}
+	h.f.networks = []engine.Network{n}
+	h.f.netInspect = `{"Egress":{"Policy":"gateway","Gateway":{"Kind":"relay","Logs":false}}}`
+	h.f.mu.Unlock()
+	if e := h.app.read(context.Background()).egress["relay"]; e.Logs || !e.LogsKnown {
+		t.Errorf("after the change: %+v", e)
+	}
+	if c := count(); c != 2 {
+		t.Errorf("inspected %d times after a change, want 2", c)
+	}
+}
+
+// A failed inspect leaves the typed egress (no statement) and is not kept: the
+// next poll asks again and gets the answer.
+func TestReview35FailedInspectNotCached(t *testing.T) {
+	h := newHarness(t)
+	n := net("relay", false, nil)
+	n.ID = "id-relay"
+	n.Egress.Policy = "gateway"
+	n.Egress.Gateway = &api.EgressGateway{Kind: "relay", State: "up"}
+	h.f.mu.Lock()
+	h.f.networks, h.f.netErr = []engine.Network{n}, nil
+	h.f.netInspect = `{"Egress":{"Policy":"gateway","Gateway":{"Kind":"relay","Logs":true}}}`
+	h.f.err = map[string]error{"network inspect relay": errors.New("down")}
+	h.f.mu.Unlock()
+	if e := h.app.read(context.Background()).egress["relay"]; e.Logs || e.LogsKnown || e.GatewayKind != "relay" {
+		t.Fatalf("failed inspect: %+v", e)
+	}
+	h.f.mu.Lock()
+	h.f.err = nil
+	h.f.mu.Unlock()
+	if e := h.app.read(context.Background()).egress["relay"]; !e.Logs {
+		t.Errorf("the failure was kept: %+v", e)
+	}
+}
+
+// A Logs that cannot be read beside a false is no statement.
+func TestReview35UnreadableBesideFalse(t *testing.T) {
+	for _, v := range []string{`"true"`, `1`, `{}`, `[true]`} {
+		e := ParseEgress([]byte(`{"Egress":{"Policy":"gateway","Gateway":{"Kind":"relay","Logs":false,"Logs":` + v + `}}}`))
+		if e.LogsKnown || e.Logs {
+			t.Errorf("%s: %+v", v, e)
+		}
+	}
+	e := ParseEgress([]byte(`{"Egress":{"Policy":"gateway","Gateway":{"Kind":"relay","Logs":"x","logs":true}}}`))
+	if !e.Logs || !e.LogsKnown {
+		t.Errorf("a true beside junk: %+v", e)
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"sync"
 	"time"
 
@@ -45,6 +46,10 @@ const PollInterval = 2 * time.Second
 
 // App is the dashboard's root viewmodel.
 type App struct {
+	// logsCache holds the reconciled egress per network (see reconciled).
+	logsMu    sync.Mutex
+	logsCache map[string]logsEntry
+
 	eng  engine.Engine
 	cli  *CLI
 	post func(func())
@@ -174,6 +179,42 @@ func (a *App) refreshLoop() {
 	}
 }
 
+// logsEntry is one network's reconciled egress and the typed egress it was
+// reconciled from.
+type logsEntry struct{ typed, out Egress }
+
+// reconciled is the typed egress of a network with its Logs statement read from
+// the inspect document (see ReconcileLogs). The answer is kept per network and
+// the document read again only when that network's typed egress changes: a
+// conforming engine always types Logs:false, so every poll would inspect every
+// relay network otherwise. A failed inspect is not kept.
+func (a *App) reconciled(ctx context.Context, n engine.Network, typed Egress) Egress {
+	if typed.GatewayKind == "" || typed.Logs {
+		return typed
+	}
+	key := n.ID + "/" + n.Name
+	a.logsMu.Lock()
+	c, ok := a.logsCache[key]
+	a.logsMu.Unlock()
+	if ok && reflect.DeepEqual(c.typed, typed) {
+		return c.out
+	}
+	raw, err := a.eng.NetworkInspect(ctx, n.Name)
+	if err != nil {
+		return typed
+	}
+	out := ReconcileLogs(typed, raw)
+	a.logsMu.Lock()
+	if a.logsCache == nil {
+		a.logsCache = map[string]logsEntry{}
+	}
+	if len(a.logsCache) < 4*MaxTopoNetworks {
+		a.logsCache[key] = logsEntry{typed, out}
+	}
+	a.logsMu.Unlock()
+	return out
+}
+
 func (a *App) read(ctx context.Context) snapshot {
 	var s snapshot
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -199,12 +240,7 @@ func (a *App) read(ctx context.Context) snapshot {
 			if e, ok := EgressOf(n); ok {
 				// A typed Logs:false cannot tell absent from false or from a
 				// repeated name: read the document for that one statement.
-				if e.GatewayKind != "" && !e.Logs {
-					if raw, err := a.eng.NetworkInspect(ctx, n.Name); err == nil {
-						e = ReconcileLogs(e, raw)
-					}
-				}
-				s.egress[n.Name] = e
+				s.egress[n.Name] = a.reconciled(ctx, n, e)
 				continue
 			}
 			// An older engine: read the inspect document. A network that

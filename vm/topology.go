@@ -299,17 +299,24 @@ func mergedObjects(c []json.RawMessage) map[string][]json.RawMessage {
 	return out
 }
 
-// anyTrue reads every candidate that is a bool: known when one is, true when
-// any is true.
+// anyTrue reads the candidates of a Logs: true (and known) when any is a true
+// bool; otherwise known only when every non-null candidate is a bool, so a
+// false beside a value that cannot be read ("true", 1) is no statement.
 func anyTrue(c []json.RawMessage) (isTrue, known bool) {
+	readable, unreadable := false, false
 	for _, r := range c {
-		var b bool
-		if string(bytes.TrimSpace(r)) != "null" && json.Unmarshal(r, &b) == nil {
-			known = true
-			isTrue = isTrue || b
+		if string(bytes.TrimSpace(r)) == "null" {
+			continue
 		}
+		var b bool
+		if json.Unmarshal(r, &b) != nil {
+			unreadable = true
+			continue
+		}
+		readable = true
+		isTrue = isTrue || b
 	}
-	return isTrue, known
+	return isTrue, isTrue || (readable && !unreadable)
 }
 
 // first decodes the first of the candidates that is a T and not null.
