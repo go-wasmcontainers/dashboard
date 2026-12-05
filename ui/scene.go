@@ -495,8 +495,8 @@ func navItem(p painter.Painter, theme *toolkit.Theme, rc toolkit.Rect, index int
 var navDrawer = iconoir.Drawer
 
 // searchIcon is the search fields' magnifier: Iconoir's "search". The field
-// decides the size of its slot; the drawer fits the glyph inside that box,
-// keeping its aspect ratio.
+// decides the size and shape of its slot and the drawer fills that box; the
+// dashboard does not size this glyph (unlike navItem, which passes a square).
 var searchIcon = iconoir.Drawer("search")
 
 // inspectLine renders an inspect tree line, indented by depth.
