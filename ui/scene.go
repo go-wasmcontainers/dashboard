@@ -483,15 +483,20 @@ func navItem(p painter.Painter, theme *toolkit.Theme, rc toolkit.Rect, index int
 	sz := u(18)
 	pad := u(8)
 	if index >= 0 && index < len(navIcons) {
-		// The glyph centres itself in the row-high square it is handed.
-		iconoir.Drawer(navIcons[index])(p, toolkit.Rect{X: rc.X, Y: rc.Y, W: rc.H, H: rc.H}, ink)
+		// The box handed to the drawer IS the glyph's logical size: an sz
+		// square, one pad in from the row's left edge, centred vertically.
+		navDrawer(navIcons[index])(p, toolkit.Rect{X: rc.X + pad, Y: rc.Y + (rc.H-sz)/2, W: sz, H: sz}, ink)
 	}
 	toolkit.DrawText(p, rc.X+2*pad+sz, rc.Y+(rc.H-toolkit.GlyphHeight())/2, item, ink)
 }
 
-// searchIcon is the search fields' magnifier: Iconoir's "search", square and
-// centred in the slot the field gives it.
-// The renderer centres the glyph in the slot and fits it to the shorter side.
+// navDrawer resolves a nav glyph's drawer; a variable so a test can record the
+// rectangle the glyph is given.
+var navDrawer = iconoir.Drawer
+
+// searchIcon is the search fields' magnifier: Iconoir's "search". The field
+// decides the size of its slot; the drawer fits the glyph inside that box,
+// keeping its aspect ratio.
 var searchIcon = iconoir.Drawer("search")
 
 // inspectLine renders an inspect tree line, indented by depth.
