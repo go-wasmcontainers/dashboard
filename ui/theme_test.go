@@ -39,7 +39,7 @@ func (s *themeSpy) Draw(_ painter.Painter, th *toolkit.Theme) { s.got = th }
 // labels read (OnSurface over SurfaceAlt, >= 4.5:1) in both themes. Handing
 // the whole notebook the terminal theme drew them in light ink on the light
 // strip (about 1.3:1) whenever Logs or Shell was active.
-func TestTermPageKeepsTheStripTheme(t *testing.T) {
+func TestTermPageDrawsInTerminalColours(t *testing.T) {
 	for name, th := range map[string]*toolkit.Theme{"light": Light(), "dark": Dark()} {
 		spy := &themeSpy{Widget: toolkit.NewLabel("")}
 		nb := toolkit.NewNotebook()
@@ -51,6 +51,31 @@ func TestTermPageKeepsTheStripTheme(t *testing.T) {
 		}
 		if r := toolkit.ContrastRatio(th.OnSurface, th.SurfaceAlt); r < 4.5 {
 			t.Errorf("%s: tab label %.2f:1 on the strip, want >= 4.5", name, r)
+		}
+	}
+}
+
+// TestTermPageKeepsTheStripTheme goes through Scene.paint: with Logs or
+// Shell active, the detail notebook's tab strip must not be drawn in the
+// terminal's ink (termFG). Painting the whole notebook with termTheme there
+// put that light ink on the light strip; the pages alone take the theme.
+func TestTermPageKeepsTheStripTheme(t *testing.T) {
+	r := newRig(t)
+	for name, tab := range map[string]int{"Logs": 0, "Shell": shellTab} {
+		r.s.detail.Active().Set(tab)
+		r.frame()
+		d := r.s.detail.Bounds()
+		n := 0
+		for y := d.Y; y < d.Y+u(20) && y < r.s.h; y++ {
+			for x := d.X; x < d.X+d.W && x < r.s.w; x++ {
+				o := (y*r.s.w + x) * 4
+				if r.buf[o] == termFG.R && r.buf[o+1] == termFG.G && r.buf[o+2] == termFG.B {
+					n++
+				}
+			}
+		}
+		if n > 0 {
+			t.Errorf("%s active: %d pixels of the tab strip are in the terminal's ink, want 0", name, n)
 		}
 	}
 }
