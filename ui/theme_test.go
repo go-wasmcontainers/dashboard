@@ -65,17 +65,28 @@ func TestTermPageKeepsTheStripTheme(t *testing.T) {
 		r.s.detail.Active().Set(tab)
 		r.frame()
 		d := r.s.detail.Bounds()
-		n := 0
-		for y := d.Y; y < d.Y+u(20) && y < r.s.h; y++ {
-			for x := d.X; x < d.X+d.W && x < r.s.w; x++ {
-				o := (y*r.s.w + x) * 4
-				if r.buf[o] == termFG.R && r.buf[o+1] == termFG.G && r.buf[o+2] == termFG.B {
-					n++
+		count := func(c toolkit.RGBA, y0, y1 int) int {
+			n := 0
+			for y := y0; y < y1 && y < r.s.h; y++ {
+				for x := d.X; x < d.X+d.W && x < r.s.w; x++ {
+					o := (y*r.s.w + x) * 4
+					if r.buf[o] == c.R && r.buf[o+1] == c.G && r.buf[o+2] == c.B {
+						n++
+					}
 				}
 			}
+			return n
 		}
-		if n > 0 {
+		if n := count(termFG, d.Y, d.Y+u(20)); n > 0 {
 			t.Errorf("%s active: %d pixels of the tab strip are in the terminal's ink, want 0", name, n)
+		}
+		// Positive controls: the strip was drawn (app ink on it), and the page
+		// below it still wears the terminal's ground.
+		if n := count(r.s.theme.OnSurface, d.Y, d.Y+u(20)); n == 0 {
+			t.Errorf("%s active: no app-ink pixel in the tab strip: not drawn", name)
+		}
+		if n := count(termBG, d.Y+u(30), d.Y+d.H); n == 0 {
+			t.Errorf("%s active: the page lost the terminal's ground", name)
 		}
 	}
 }
