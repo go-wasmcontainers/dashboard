@@ -349,8 +349,6 @@ func (s *Scene) paint(p *painter.PixelPainter, only *rect) {
 		switch {
 		case w == toolkit.Widget(s.term):
 			th = termTheme(s.theme)
-		case w == toolkit.Widget(s.detail) && (s.detail.Active().Get() == 0 || s.detail.Active().Get() == shellTab):
-			th = termTheme(s.theme)
 		case w == toolkit.Widget(s.nav):
 			th = &navTheme
 		}
