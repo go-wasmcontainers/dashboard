@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/go-widgets/painter"
 	"github.com/go-widgets/toolkit"
 )
 
@@ -21,6 +22,35 @@ func TestContrastRatioKnownValues(t *testing.T) {
 	} {
 		if got := toolkit.ContrastRatio(c.a, c.b); math.Abs(got-c.want) > 0.01 {
 			t.Errorf("ContrastRatio(%v, %v) = %.3f, want %.2f", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+// themeSpy records the theme its Draw was given.
+type themeSpy struct {
+	toolkit.Widget
+	got *toolkit.Theme
+}
+
+func (s *themeSpy) Draw(_ painter.Painter, th *toolkit.Theme) { s.got = th }
+
+// TestTermPageKeepsTheStripTheme: a terminal page draws in the terminal's
+// colours while the notebook's tab strip keeps the app theme, so the inactive
+// labels read (OnSurface over SurfaceAlt, >= 4.5:1) in both themes. Handing
+// the whole notebook the terminal theme drew them in light ink on the light
+// strip (about 1.3:1) whenever Logs or Shell was active.
+func TestTermPageKeepsTheStripTheme(t *testing.T) {
+	for name, th := range map[string]*toolkit.Theme{"light": Light(), "dark": Dark()} {
+		spy := &themeSpy{Widget: toolkit.NewLabel("")}
+		nb := toolkit.NewNotebook()
+		nb.AddTab("Logs", termPage{spy})
+		nb.SetBounds(toolkit.Rect{X: 0, Y: 0, W: 200, H: 100})
+		nb.Draw(painter.NewPixelPainter(make([]byte, 200*100*4), 200, 100), th)
+		if spy.got == nil || spy.got.Surface != termBG || spy.got.OnSurface != termFG {
+			t.Errorf("%s: page theme %+v, want the terminal's colours", name, spy.got)
+		}
+		if r := toolkit.ContrastRatio(th.OnSurface, th.SurfaceAlt); r < 4.5 {
+			t.Errorf("%s: tab label %.2f:1 on the strip, want >= 4.5", name, r)
 		}
 	}
 }

@@ -28,7 +28,7 @@ func (s *Scene) buildShell() {
 		s.shellTerm.Screen().ClearScrollback()
 		inv(s.shellTerm)
 	}
-	s.detail.AddTab("Shell", s.shellTerm)
+	s.detail.AddTab("Shell", termPage{s.shellTerm})
 	d := a.Detail
 	bindLabel(s.dState, func() string {
 		if s.detail.Active().Get() == shellTab && sh.Line.Get() != "" {

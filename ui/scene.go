@@ -330,7 +330,7 @@ func (s *Scene) build() {
 	s.mounts = toolkit.NewListBox(nil)
 	bindItems(s.mounts, d.Mounts, func(m string) string { return m }, inv)
 	s.detail = toolkit.NewNotebook()
-	s.detail.AddTab("Logs", s.logs)
+	s.detail.AddTab("Logs", termPage{s.logs})
 	s.detail.AddTab("Inspect", s.inspect)
 	s.detail.AddTab("Environment", s.env)
 	s.detail.AddTab("Mounts", s.mounts)

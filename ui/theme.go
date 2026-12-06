@@ -1,6 +1,9 @@
 package ui
 
-import "github.com/go-widgets/toolkit"
+import (
+	"github.com/go-widgets/painter"
+	"github.com/go-widgets/toolkit"
+)
 
 // The systems family's gradient (go-wasmcontainers/brand): #22CCE2 -> #0079A8.
 var (
@@ -55,6 +58,14 @@ var (
 	termFG = toolkit.RGB(0xE6, 0xE1, 0xCF)
 	termBG = toolkit.RGB(0x0F, 0x14, 0x19)
 )
+
+// termPage is a notebook page that draws in the terminal's own colours while
+// the notebook's tab strip keeps the app theme: handing the whole notebook the
+// terminal theme drew the inactive tab labels in the terminal's light ink over
+// the light SurfaceAlt strip (about 1.3:1) whenever Logs or Shell was shown.
+type termPage struct{ toolkit.Widget }
+
+func (t termPage) Draw(p painter.Painter, th *toolkit.Theme) { t.Widget.Draw(p, termTheme(th)) }
 
 // termTheme is the theme a terminal draws with: its default colours, the
 // brand accent for selection.

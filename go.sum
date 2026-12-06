@@ -48,8 +48,8 @@ github.com/go-widgets/shellterm v0.1.2 h1:7MtnuHtWkp4v9FF471PyyCjoLUoZgY6CT9g1Gf
 github.com/go-widgets/shellterm v0.1.2/go.mod h1:aKLBjoQo61JquEUzQm6C/LXwYlDfGXrKcDFgSKIsyQM=
 github.com/go-widgets/textinput v0.1.1 h1:3NZD5CJm5XYSWA3YzQ64tXC86gnEQ0UlNPL5qJeIUSs=
 github.com/go-widgets/textinput v0.1.1/go.mod h1:Y/k3PDtUEMQ/4psCVKdmUStNWa/EsVAMcCKG2lEtQ5c=
-github.com/go-widgets/toolkit v0.419.0 h1:WFuz73d1uFpqKRdYvgvu2OwaVvLAgueeVcBR9oazU5k=
-github.com/go-widgets/toolkit v0.419.0/go.mod h1:Pckzf+rZ/3j196NtA6GatdfPEve3711ym/2JtQjLY8k=
+github.com/go-widgets/toolkit v0.421.0 h1:0PGZu9j3GRgJjgCjaJN2f0gfIVqtMNNaB4RIAnJ8MuI=
+github.com/go-widgets/toolkit v0.421.0/go.mod h1:Pckzf+rZ/3j196NtA6GatdfPEve3711ym/2JtQjLY8k=
 github.com/go-widgets/vcs v0.1.0 h1:1pZQygSsKBWZepAgsTdqh1bwHBjPwaLM4p7bAAONGnk=
 github.com/go-widgets/vcs v0.1.0/go.mod h1:c2SbtsVVLJUJAf/vOeMKkFWZRFyMAeDrY8rfyUyIevs=
 github.com/go-widgets/webcanvas v0.17.1 h1:9LOUjowWPdbgq+9GvKMYWz5iwBWeDdKO0u+PfTZA4Nw=
