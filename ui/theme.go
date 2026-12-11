@@ -36,10 +36,6 @@ func Dark() *toolkit.Theme {
 // slate ground with white cards.
 var Family = toolkit.ThemeFamily{Name: "wctr", Light: Light, Dark: Dark}
 
-// sidebarGround is the navigation panel's ground: the theme's SurfaceAlt,
-// set off from the content by a Border line.
-func sidebarGround(t *toolkit.Theme) toolkit.RGBA { return t.SurfaceAlt }
-
 // StateColor is the badge colour of a container state.
 func StateColor(state string, exitCode int, exited bool) (toolkit.RGBA, bool) {
 	switch state {

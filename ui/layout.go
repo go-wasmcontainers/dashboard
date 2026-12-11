@@ -98,10 +98,9 @@ func (s *Scene) buildPage() {
 	s.pageCol.AddFixed(s.headCard, u(headerH))
 	s.pageCol.AddFlex(s.midRow, 1)
 	s.pageCol.AddFixed(s.footSlot, u(footerH))
+	s.pageCol.AddFixed(s.status, u(statusH)) // inside the margin, as agentscope's
 	s.rootCol = toolkit.NewVBox()
-	s.rootCol.Spacing = 0
-	s.rootCol.AddFlex(toolkit.NewPadding(s.pageCol, gap), 1)
-	s.rootCol.AddFixed(s.status, u(statusH))
+	s.rootCol.AddFlex(toolkit.NewPadding(s.pageCol, margin), 1)
 }
 
 // content is the area of the content card.

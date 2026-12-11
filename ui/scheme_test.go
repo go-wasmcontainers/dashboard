@@ -43,3 +43,33 @@ func TestPageIsCards(t *testing.T) {
 		t.Fatal("the header is not a card with the brand ink title")
 	}
 }
+
+// The cards are painted, and the title takes the brand ink of the theme in
+// force: inside the body card the pixel is the card ground, in the gutter
+// between cards the page ground, in light and in dark.
+func TestCardsPaintedAndInkFollowTheme(t *testing.T) {
+	r := newRig(t)
+	for _, dark := range []bool{false, true} {
+		r.s.SetSystemDark(dark)
+		r.frame()
+		r.frame()
+		th := Light()
+		if dark {
+			th = Dark()
+		}
+		if r.s.title.Ink != th.Extra["brand_ink"] {
+			t.Fatalf("dark=%v: title ink %v, want the theme's brand ink %v", dark, r.s.title.Ink, th.Extra["brand_ink"])
+		}
+		px := func(x, y int) toolkit.RGBA {
+			i := 4 * (y*r.s.w + x)
+			return toolkit.RGB(r.buf[i], r.buf[i+1], r.buf[i+2])
+		}
+		b := r.s.bodyCard.Bounds()
+		if got := px(b.X+b.W/2, b.Y+b.H-4); got == th.Background {
+			t.Fatalf("dark=%v: the body card is not painted (page ground inside it)", dark)
+		}
+		if got := px(2, 2); got != th.Background {
+			t.Fatalf("dark=%v: the margin pixel is %v, want the page ground %v", dark, got, th.Background)
+		}
+	}
+}

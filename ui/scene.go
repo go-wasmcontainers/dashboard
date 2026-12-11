@@ -25,12 +25,13 @@ import (
 
 // Layout metrics (pixels).
 const (
-	headerH  = 48
-	cardPad  = 8 // a card's inner padding: the header's, the sidebar's and the body's
+	margin   = 16 // the page's margin, agentscope's
+	headerH  = 56
+	cardPad  = 12 // a card's inner padding: the header's, the sidebar's and the body's
 	logoW    = 24
 	sideW    = 150
 	toolbarH = 30
-	gap      = 8
+	gap      = 12
 	footerH  = 24
 	statusH  = 22
 	minW     = 640
@@ -659,7 +660,8 @@ func card(in toolkit.Widget) *toolkit.Frame {
 	return f
 }
 
-// cycleTheme is the theme button: system, then light, then dark.
+// cycleTheme is the theme button: the toolkit's mode list in order (system,
+// then dark, then light).
 func (s *Scene) cycleTheme() {
 	modes := toolkit.ThemeModes
 	cur := slices.Index(modes, s.themes.Mode())
