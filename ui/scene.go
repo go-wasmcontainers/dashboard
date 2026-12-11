@@ -25,7 +25,9 @@ import (
 
 // Layout metrics (pixels).
 const (
-	headerH  = 40
+	headerH  = 48
+	cardPad  = 8 // a card's inner padding: the header's, the sidebar's and the body's
+	logoW    = 24
 	sideW    = 150
 	toolbarH = 30
 	gap      = 8
@@ -42,7 +44,21 @@ type Scene struct {
 	w, h  int
 	theme *toolkit.Theme
 	dark  bool
-	mods  webcanvas.Modifiers
+	// themes holds the viewer's choice (system, light or dark) and the system's
+	// preference, which the host feeds through SetSystemDark: agentscope's
+	// mechanism, with the same toolkit.ThemeManager.
+	themes *toolkit.ThemeManager
+	mods   webcanvas.Modifiers
+
+	// The three cards the page is made of, as agentscope sets its pages in
+	// toolkit.Frame cards over the Slate ground: the header, the navigation and
+	// the content. They are grounds; the widgets draw over them.
+	headCard, sideCard, bodyCard *toolkit.Frame
+	headSlot, sideSlot           *slot
+	bodySlot, footSlot           *slot
+	midRow                       *toolkit.HBox
+	pageCol, rootCol             *toolkit.VBox
+	logo                         *toolkit.StatusIcon
 
 	repaint func()
 	dirty   bool
@@ -187,8 +203,10 @@ var monoFont = monoFace(1)
 // not its 5x7 bitmap default.
 func New(app *vm.App, q *mvvm.Queue, w, h int) *Scene {
 	_ = toolkit.UseOpenTypeText() // on the impossible error, the bitmap face stays
-	s := &Scene{app: app, q: q, theme: Light()}
+	s := &Scene{app: app, q: q, themes: toolkit.NewThemeManager(Family)}
+	s.theme, s.dark = s.themes.Theme(), s.themes.Dark()
 	s.build()
+	s.themes.OnChange(s.applyTheme)
 	s.Resize(w, h)
 	return s
 }
@@ -234,7 +252,11 @@ func (s *Scene) build() {
 	s.title = toolkit.NewLabel("go-wasmcontainers · dashboard")
 	s.version = toolkit.NewLabel("")
 	bindLabel(s.version, func() string { return a.EngineVersion.Get() }, inv, a.EngineVersion)
-	s.themeBtn = button("Dark theme", s.toggleTheme)
+	s.themeBtn = button("", s.cycleTheme)
+	s.themeBtn.Label().Set(themeLabel(s.themes.Mode()))
+	s.logo = toolkit.NewStatusIcon(iconoir.Drawer("network-right"))
+	s.title.Ink = s.theme.Extra["brand_ink"]
+	s.logo.Ink = s.theme.Extra["brand_ink"]
 
 	s.nav = toolkit.NewListBox(vm.ViewNames[:])
 	s.nav.RowHeight = u(navRowH)
@@ -628,15 +650,37 @@ func (s *Scene) openPanel(p int) {
 	s.invalidate()
 }
 
-func (s *Scene) toggleTheme() {
-	s.dark = !s.dark
-	if s.dark {
-		s.theme = Dark()
-		s.themeBtn.Label().Set("Light theme")
-	} else {
-		s.theme = Light()
-		s.themeBtn.Label().Set("Dark theme")
-	}
+// card is an empty toolkit card: the rounded Surface, the soft border and the
+// shadow Slate gives it, drawn as a ground under the widgets set on it.
+func card(in toolkit.Widget) *toolkit.Frame {
+	f := toolkit.NewFrame(in)
+	f.Card = true // the toolkit's own radius, as agentscope's cards
+	f.Padding = cardPad
+	return f
+}
+
+// cycleTheme is the theme button: system, then light, then dark.
+func (s *Scene) cycleTheme() {
+	modes := toolkit.ThemeModes
+	cur := slices.Index(modes, s.themes.Mode())
+	s.themes.SetMode(modes[(cur+1)%len(modes)])
+	s.themeBtn.Label().Set(themeLabel(s.themes.Mode()))
+	s.invalidate()
+}
+
+// SetSystemDark records the system's preference (the host reads
+// prefers-color-scheme and calls this on load and on every change). It repaints
+// when the mode is "system" and the preference changed what is shown.
+func (s *Scene) SetSystemDark(dark bool) { s.themes.SetSystemDark(dark) }
+
+// themeLabel is the theme button's text for a mode.
+func themeLabel(m toolkit.ThemeMode) string { return "Theme: " + m.String() }
+
+// applyTheme takes the theme the manager now answers with.
+func (s *Scene) applyTheme() {
+	s.theme, s.dark = s.themes.Theme(), s.themes.Dark()
+	s.title.Ink = s.theme.Extra["brand_ink"]
+	s.logo.Ink = s.theme.Extra["brand_ink"]
 	s.applyTopologyTheme()
 	s.invalidate()
 }

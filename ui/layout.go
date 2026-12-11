@@ -75,23 +75,49 @@ func row(r rect, items ...any) {
 	}
 }
 
-// content is the area right of the navigation, above the footer.
-func (s *Scene) content() rect {
-	g := u(gap)
-	return rect{X: u(sideW) + g, Y: u(headerH) + g, W: s.w - u(sideW) - 2*g, H: s.h - u(headerH) - u(footerH) - u(statusH) - 3*g}
+// slot is a place in a card: the toolkit's Frame insets its child, and the
+// slot's Bounds are what the scene's own widgets are then laid out in. It draws
+// nothing.
+type slot struct{ toolkit.Base }
+
+func (slot) Draw(painter.Painter, *toolkit.Theme) {}
+func (slot) OnEvent(toolkit.Event)                {}
+
+// buildPage makes the page's frame: the header card, the navigation and content
+// cards, the footer and the status bar, in toolkit containers (VBox, HBox,
+// Padding, Frame) that do the arithmetic.
+func (s *Scene) buildPage() {
+	s.headSlot, s.sideSlot, s.bodySlot, s.footSlot = &slot{}, &slot{}, &slot{}, &slot{}
+	s.headCard, s.sideCard, s.bodyCard = card(s.headSlot), card(s.sideSlot), card(s.bodySlot)
+	s.midRow = toolkit.NewHBox()
+	s.midRow.AddFixed(s.sideCard, u(sideW))
+	s.midRow.AddFlex(s.bodyCard, 1)
+	s.midRow.Spacing = u(gap)
+	s.pageCol = toolkit.NewVBox()
+	s.pageCol.Spacing = u(gap)
+	s.pageCol.AddFixed(s.headCard, u(headerH))
+	s.pageCol.AddFlex(s.midRow, 1)
+	s.pageCol.AddFixed(s.footSlot, u(footerH))
+	s.rootCol = toolkit.NewVBox()
+	s.rootCol.Spacing = 0
+	s.rootCol.AddFlex(toolkit.NewPadding(s.pageCol, gap), 1)
+	s.rootCol.AddFixed(s.status, u(statusH))
 }
+
+// content is the area of the content card.
+func (s *Scene) content() rect { return s.bodySlot.Bounds() }
 
 func (s *Scene) layout() {
 	if s.w == 0 {
 		return
 	}
+	s.buildPage() // the fixed sizes are device pixels: rebuilt for the pixel ratio
 	g := u(gap)
-	row(rect{X: g, Y: g, W: s.w - 2*g, H: u(headerH) - 2*g}, s.title, 300, s.version, 0, s.themeBtn, 110)
+	s.rootCol.SetBounds(rect{W: s.w, H: s.h})
+	row(s.headSlot.Bounds(), s.logo, logoW, s.title, 300, s.version, 0, s.themeBtn, 130)
 	c := s.content()
-	s.nav.SetBounds(rect{X: g, Y: c.Y, W: u(sideW) - g, H: c.H})
-	foot := s.h - u(footerH) - u(statusH) - g
-	row(rect{X: g, Y: foot, W: s.w - 2*g, H: u(footerH)}, s.hint, 0, s.errLabel, 0)
-	s.status.SetBounds(rect{X: 0, Y: s.h - u(statusH), W: s.w, H: u(statusH)})
+	s.nav.SetBounds(s.sideSlot.Bounds())
+	row(s.footSlot.Bounds(), s.hint, 0, s.errLabel, 0)
 	bar := rect{X: c.X, Y: c.Y, W: c.W, H: u(toolbarH)}
 	body := rect{X: c.X, Y: c.Y + u(toolbarH) + g, W: c.W, H: c.H - u(toolbarH) - g}
 	line, field := u(22), u(26)
@@ -328,11 +354,14 @@ func reaches(w toolkit.Widget, r *rect) bool {
 // the widgets that cannot reach it are not drawn (p's clip keeps the others
 // inside it).
 func (s *Scene) paint(p *painter.PixelPainter, only *rect) {
-	// The sidebar: its own ground, set off from the content by a Border line.
-	side := rect{X: 0, Y: u(headerH), W: u(sideW), H: s.h - u(headerH) - u(statusH)}
-	p.FillRect(side, sidebarGround(s.theme))
-	navTheme := *s.theme
-	navTheme.Surface = sidebarGround(s.theme)
+	// The cards: the header, the navigation and the content, over the page's
+	// Slate ground.
+	for _, c := range []*toolkit.Frame{s.headCard, s.sideCard, s.bodyCard} {
+		if reaches(c, only) {
+			c.Draw(p, s.theme)
+		}
+	}
+	s.logo.Draw(p, s.theme)
 	if s.app.View.Get() == vm.ViewSurfaces {
 		s.drawSurfaceGrounds(p)
 	}
@@ -349,13 +378,9 @@ func (s *Scene) paint(p *painter.PixelPainter, only *rect) {
 		switch {
 		case w == toolkit.Widget(s.term):
 			th = termTheme(s.theme)
-		case w == toolkit.Widget(s.nav):
-			th = &navTheme
 		}
 		w.Draw(p, th)
 	}
-	p.FillRect(rect{X: side.X + side.W - 1, Y: side.Y, W: 1, H: side.H}, s.theme.Border)
-	p.FillRect(rect{X: 0, Y: side.Y - 1, W: s.w, H: 1}, s.theme.Border)
 }
 
 // Dirty reports whether something changed since the last Draw.

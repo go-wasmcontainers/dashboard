@@ -93,7 +93,7 @@ func TestEventFramesReportWhatDiffers(t *testing.T) {
 		t.Fatal("the typed frame differs from a full repaint")
 	}
 	// A theme change differs everywhere.
-	r.s.toggleTheme()
+	r.s.cycleTheme() // system (light) -> dark
 	rects = r.s.DrawDamaged(buf)
 	if area(rects)*2 < r.s.w*r.s.h {
 		t.Fatalf("a theme change reported only %d of %d pixels", area(rects), r.s.w*r.s.h)
