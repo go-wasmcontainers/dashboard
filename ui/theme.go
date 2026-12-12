@@ -30,9 +30,11 @@ func Dark() *toolkit.Theme {
 	return t
 }
 
-// sidebarGround is the navigation panel's ground: the theme's SurfaceAlt,
-// set off from the content by a Border line.
-func sidebarGround(t *toolkit.Theme) toolkit.RGBA { return t.SurfaceAlt }
+// Family is the dashboard's theme in its two variants: what the viewer's
+// system / light / dark choice (toolkit.ThemeManager) picks between. Like
+// agentscope's, it is toolkit.Slate on the brand, so the page is the same
+// slate ground with white cards.
+var Family = toolkit.ThemeFamily{Name: "wctr", Light: Light, Dark: Dark}
 
 // StateColor is the badge colour of a container state.
 func StateColor(state string, exitCode int, exited bool) (toolkit.RGBA, bool) {

@@ -57,6 +57,7 @@ func main() {
 	host.ConnectSurfaces(worker, app, q, scene)
 	host.ConnectTopology(g, app, q)
 	host.ConnectMouse(scene)
+	host.ConnectColorScheme(g, q, scene)
 
 	g.Set("__dashboard", map[string]any{
 		"version": version,
