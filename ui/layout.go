@@ -103,6 +103,18 @@ func (s *Scene) buildPage() {
 	s.rootCol.AddFlex(toolkit.NewPadding(s.pageCol, margin), 1)
 }
 
+// splitHeight is the height of the first of two stacked areas sharing r with
+// the given weights, from a toolkit VBox.
+func (s *Scene) splitHeight(r rect, first, second int) int {
+	a, b := &slot{}, &slot{}
+	col := toolkit.NewVBox()
+	col.Spacing = u(gap)
+	col.AddFlex(a, first)
+	col.AddFlex(b, second)
+	col.SetBounds(r)
+	return a.Bounds().H
+}
+
 // content is the area of the content card.
 func (s *Scene) content() rect { return s.bodySlot.Bounds() }
 
@@ -122,7 +134,7 @@ func (s *Scene) layout() {
 	line, field := u(22), u(26)
 	switch s.app.View.Get() {
 	case vm.ViewContainers:
-		row(bar, s.cSearch, 220, s.cAll, 140, s.cStart, 80, s.cStop, 80, s.cRestart, 90, s.cRemove, 90, s.cShell, 110)
+		row(bar, s.cSearch, 126, s.cAll, 140, s.cStart, 80, s.cStop, 80, s.cRestart, 90, s.cRemove, 90, s.cShell, 110)
 		th := body.H * 45 / 100
 		s.cTable.SetBounds(rect{X: body.X, Y: body.Y, W: body.W, H: th})
 		dy := body.Y + th + g
@@ -132,7 +144,7 @@ func (s *Scene) layout() {
 		row(bar, s.iSearch, 220, s.iPull, 80, s.iRun, 80, s.iRemove, 90, s.iForce, 80)
 		th := body.H
 		if s.panel != panelNone {
-			th = body.H * 40 / 100
+			th = s.splitHeight(body, 1, 3) // the table yields to the open panel
 		}
 		s.iTable.SetBounds(rect{X: body.X, Y: body.Y, W: body.W, H: th})
 		p := rect{X: body.X, Y: body.Y + th + g, W: body.W, H: body.H - th - g}

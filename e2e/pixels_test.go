@@ -84,8 +84,8 @@ func TestTextPixels(t *testing.T) {
 			return m
 		}
 		// The layout: sidebar, its edge, the containers table's frame.
-		save(t, crops, grab("layout", 0, 40, 700, 260), dpr)
-		m := grab("title", 8, 8, 300, 24)
+		save(t, crops, grab("layout", 0, 16, 700, 284), dpr)
+		m := grab("title", 60, 28, 240, 32)
 		levels := save(t, crops, m, dpr)
 		t.Logf("dpr %v: canvas %v px for %v CSS px (backing/CSS %.2f); title crop holds %d distinct colours",
 			m["dpr"], m["width"], m["cssWidth"], toFloat(m["width"])/toFloat(m["cssWidth"]), levels)
