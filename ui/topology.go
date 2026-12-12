@@ -338,7 +338,7 @@ func (s *Scene) applyTopologyTheme() {
 // left, the detail pane on the right.
 func (s *Scene) layoutTopology(bar, body rect) {
 	g := u(gap)
-	row(bar, s.tZoomOut, 84, s.tZoomIn, 80, s.tFit, 50, s.tMute, 70, s.tMuteProject, 110, s.tMuteAll, 90, s.tImport, 140, s.tExport, 130)
+	row(bar, s.tZoomOut, 84, s.tZoomIn, 80, s.tFit, 50, s.tMute, 70, s.tMuteProject, 110, s.tMuteAll, 90, s.tImport, 120, s.tExport, 110)
 	s.tColumn.Spacing, s.tSplit.Spacing = g, g
 	s.tColumn.SetBounds(body)
 }
