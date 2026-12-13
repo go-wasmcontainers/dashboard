@@ -28,7 +28,7 @@ func TestEveryViewFitsTheContentCard(t *testing.T) {
 			}
 			r.s.layout()
 			ct := r.s.content()
-			skip := map[toolkit.Widget]bool{r.s.nav: true, r.s.themeBtn: true, r.s.title: true, r.s.version: true, r.s.hint: true, r.s.errLabel: true, r.s.status: true}
+			skip := map[toolkit.Widget]bool{r.s.nav: true, r.s.themeDD: true, r.s.title: true, r.s.version: true, r.s.hint: true, r.s.errLabel: true, r.s.status: true}
 			for _, w := range append(r.s.widgets(), r.s.visible()...) {
 				if skip[w] {
 					continue

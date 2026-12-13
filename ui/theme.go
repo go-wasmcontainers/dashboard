@@ -27,6 +27,9 @@ func Dark() *toolkit.Theme {
 	t := toolkit.Slate(brandDeep, true)
 	t.Accent = brandLight // a focus ring and selection that read on the dark ground
 	t.Border = toolkit.RGB(0x8A, 0x93, 0xA0)
+	// The selected row, a primary button: white on the light accent was about
+	// 2:1; the dark ground's own ink reads on it (asserted in theme_test.go).
+	t.Extra["OnAccent"] = termBG
 	return t
 }
 
@@ -74,5 +77,15 @@ func (t termPage) Draw(p painter.Painter, th *toolkit.Theme) { t.Widget.Draw(p, 
 func termTheme(base *toolkit.Theme) *toolkit.Theme {
 	t := *base
 	t.OnSurface, t.Surface = termFG, termBG
+	return &t
+}
+
+// cardTheme is th with the cards' own outline: the soft Slate border agentscope
+// draws round its cards. Light and Dark keep the heavier Border so table edges
+// meet 3:1 (WCAG 1.4.11); a card is a grouping, not a control, and the page
+// ground beside it already tells it apart.
+func cardTheme(th *toolkit.Theme, dark bool) *toolkit.Theme {
+	t := *th
+	t.Border = toolkit.Slate(brandDeep, dark).Border
 	return &t
 }

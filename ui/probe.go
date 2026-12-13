@@ -74,7 +74,7 @@ func screenText(s *vt.Screen) string {
 // named are the controls a test can address.
 func (s *Scene) named() map[string]toolkit.Widget {
 	m := map[string]toolkit.Widget{
-		"nav": s.nav, "theme": s.themeBtn,
+		"nav": s.nav, "theme": s.themeDD,
 		"containers.search": s.cSearch, "containers.all": s.cAll, "containers.start": s.cStart,
 		"containers.stop": s.cStop, "containers.restart": s.cRestart, "containers.remove": s.cRemove,
 		"containers.table": s.cTable, "detail": s.detail, "detail.follow": s.dFollow, "containers.shell": s.cShell,

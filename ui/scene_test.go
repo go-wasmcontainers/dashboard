@@ -234,7 +234,7 @@ func TestDashboard(t *testing.T) {
 	}
 	r.click("images.remove")
 	r.until("image removed", func(p Probe) bool { return len(p.Images) == 1 && p.Images[0] == "clock:latest" && p.Pending == 0 })
-	if r.s.buttonLine(r.s.iRemove) != "" || r.s.buttonLine(r.s.themeBtn) != "" {
+	if r.s.buttonLine(r.s.iRemove) != "" {
 		t.Error("a line for a button that stands for nothing")
 	}
 
@@ -271,12 +271,12 @@ func TestDashboard(t *testing.T) {
 	}
 
 	// Theme, resize, context click, a click on nothing.
-	r.click("theme")
+	r.pickTheme(1) // dark
 	if !r.s.Probe().Dark {
 		t.Error("dark theme")
 	}
 	r.frame()
-	r.click("theme")
+	r.pickTheme(0) // system
 	if w, h := r.s.Resize(100, 100); w != minW || h != minH {
 		t.Errorf("Resize = %d %d", w, h)
 	}

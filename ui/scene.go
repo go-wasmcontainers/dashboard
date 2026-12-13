@@ -76,7 +76,11 @@ type Scene struct {
 	prev []byte
 
 	title, version *toolkit.Label
-	themeBtn       *toolkit.Button
+	themeDD        *toolkit.DropDown // the theme mode: system, dark or light
+	onThemeMode    func(toolkit.ThemeMode)
+	themeKept      toolkit.ThemeMode // the mode last committed (and handed to the host)
+	themeQuiet     bool              // the dropdown is being moved by code, not by the viewer
+	cardTh         *toolkit.Theme    // cardTheme(theme), rebuilt when the theme changes
 	nav            *toolkit.ListBox
 
 	// containers view
@@ -253,8 +257,7 @@ func (s *Scene) build() {
 	s.title = toolkit.NewLabel("go-wasmcontainers · dashboard")
 	s.version = toolkit.NewLabel("")
 	bindLabel(s.version, func() string { return a.EngineVersion.Get() }, inv, a.EngineVersion)
-	s.themeBtn = button("", s.cycleTheme)
-	s.themeBtn.Label().Set(themeLabel(s.themes.Mode()))
+	s.themeDD = newThemeDropDown(s)
 	s.logo = toolkit.NewStatusIcon(iconoir.Drawer("network-right"))
 	s.title.Ink = s.theme.Extra["brand_ink"]
 	s.logo.Ink = s.theme.Extra["brand_ink"]
@@ -654,33 +657,102 @@ func (s *Scene) openPanel(p int) {
 // card is an empty toolkit card: the rounded Surface, the soft border and the
 // shadow Slate gives it, drawn as a ground under the widgets set on it.
 func card(in toolkit.Widget) *toolkit.Frame {
-	f := toolkit.NewFrame(in)
-	f.Card = true // the toolkit's own radius, as agentscope's cards
+	f := toolkit.NewFrame(in) // drawn with cardTheme: its own, softer outline
+	f.Card = true             // the toolkit's own radius, as agentscope's cards
 	f.Padding = cardPad
 	return f
 }
 
-// cycleTheme is the theme button: the toolkit's mode list in order (system,
-// then dark, then light).
-func (s *Scene) cycleTheme() {
-	modes := toolkit.ThemeModes
-	cur := slices.Index(modes, s.themes.Mode())
-	s.themes.SetMode(modes[(cur+1)%len(modes)])
-	s.themeBtn.Label().Set(themeLabel(s.themes.Mode()))
+// themeOrder is the order the theme dropdown lists the modes in.
+var themeOrder = []toolkit.ThemeMode{toolkit.ThemeSystem, toolkit.ThemeDark, toolkit.ThemeLight}
+
+// newThemeDropDown is the header's theme selector: the three modes listed, the
+// current one highlighted (and shown on the closed control), any of them
+// picked directly.
+func newThemeDropDown(s *Scene) *toolkit.DropDown {
+	opts := make([]string, len(themeOrder))
+	for i, m := range themeOrder {
+		opts[i] = m.String()
+	}
+	d := toolkit.NewDropDown(opts, slices.Index(themeOrder, s.themes.Mode()))
+	s.themeKept = s.themes.Mode()
+	// A highlighted row (arrow keys, a click) is shown at once, but only a
+	// commit (an item clicked, Enter: the list closes on a row) is kept; Escape,
+	// Tab or a click elsewhere give the kept mode back.
+	d.Selected().Subscribe(func(i int) {
+		if !s.themeQuiet && i >= 0 && i < len(themeOrder) {
+			s.themes.SetMode(themeOrder[i])
+			s.invalidate()
+		}
+	})
+	d.Open().Subscribe(func(open bool) {
+		if open || s.themeQuiet {
+			return
+		}
+		if i := d.Selected().Get(); i >= 0 && i < len(themeOrder) {
+			s.keepTheme(themeOrder[i])
+		}
+	})
+	return d
+}
+
+// keepTheme commits m: the host is told to keep it, once.
+func (s *Scene) keepTheme(m toolkit.ThemeMode) {
+	if m == s.themeKept {
+		return
+	}
+	s.themeKept = m
+	if s.onThemeMode != nil {
+		s.onThemeMode(m)
+	}
+}
+
+// dismissTheme closes the theme list without choosing: the kept mode is shown
+// again, and nothing is written.
+func (s *Scene) dismissTheme() {
+	if !s.themeDD.PopoverOpen() {
+		return
+	}
+	s.setThemeQuiet(s.themeKept)
+	s.themeDD.Open().Set(false)
+	s.themeQuiet = false
 	s.invalidate()
 }
+
+// setThemeQuiet shows mode m, and the dropdown on it, without telling the host.
+// The caller clears themeQuiet.
+func (s *Scene) setThemeQuiet(m toolkit.ThemeMode) {
+	s.themeQuiet = true
+	s.themes.SetMode(m)
+	if i := slices.Index(themeOrder, m); i >= 0 {
+		s.themeDD.Selected().Set(i)
+	}
+}
+
+// SetThemeMode applies the mode the host restored, before the first frame,
+// without telling the host back.
+func (s *Scene) SetThemeMode(m toolkit.ThemeMode) {
+	s.themeKept = m
+	s.setThemeQuiet(m)
+	s.themeQuiet = false
+	s.invalidate()
+}
+
+// OnThemeMode registers what the host does with a mode the viewer picks (keep it).
+func (s *Scene) OnThemeMode(f func(toolkit.ThemeMode)) { s.onThemeMode = f }
+
+// ThemeMode is the mode in force.
+func (s *Scene) ThemeMode() toolkit.ThemeMode { return s.themes.Mode() }
 
 // SetSystemDark records the system's preference (the host reads
 // prefers-color-scheme and calls this on load and on every change). It repaints
 // when the mode is "system" and the preference changed what is shown.
 func (s *Scene) SetSystemDark(dark bool) { s.themes.SetSystemDark(dark) }
 
-// themeLabel is the theme button's text for a mode.
-func themeLabel(m toolkit.ThemeMode) string { return "Theme: " + m.String() }
-
 // applyTheme takes the theme the manager now answers with.
 func (s *Scene) applyTheme() {
 	s.theme, s.dark = s.themes.Theme(), s.themes.Dark()
+	s.cardTh = nil
 	s.title.Ink = s.theme.Extra["brand_ink"]
 	s.logo.Ink = s.theme.Extra["brand_ink"]
 	s.applyTopologyTheme()

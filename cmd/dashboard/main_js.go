@@ -58,6 +58,7 @@ func main() {
 	host.ConnectTopology(g, app, q)
 	host.ConnectMouse(scene)
 	host.ConnectColorScheme(g, q, scene)
+	host.ConnectThemeMode(g, scene) // the kept choice, before webcanvas.Run draws the first frame
 
 	g.Set("__dashboard", map[string]any{
 		"version": version,
