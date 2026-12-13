@@ -78,6 +78,9 @@ type Scene struct {
 	title, version *toolkit.Label
 	themeDD        *toolkit.DropDown // the theme mode: system, dark or light
 	onThemeMode    func(toolkit.ThemeMode)
+	themeKept      toolkit.ThemeMode // the mode last committed (and handed to the host)
+	themeQuiet     bool              // the dropdown is being moved by code, not by the viewer
+	cardTh         *toolkit.Theme    // cardTheme(theme), rebuilt when the theme changes
 	nav            *toolkit.ListBox
 
 	// containers view
@@ -672,35 +675,66 @@ func newThemeDropDown(s *Scene) *toolkit.DropDown {
 		opts[i] = m.String()
 	}
 	d := toolkit.NewDropDown(opts, slices.Index(themeOrder, s.themes.Mode()))
+	s.themeKept = s.themes.Mode()
+	// A highlighted row (arrow keys, a click) is shown at once, but only a
+	// commit (an item clicked, Enter: the list closes on a row) is kept; Escape,
+	// Tab or a click elsewhere give the kept mode back.
 	d.Selected().Subscribe(func(i int) {
-		if i >= 0 && i < len(themeOrder) {
-			s.chooseTheme(themeOrder[i])
+		if !s.themeQuiet && i >= 0 && i < len(themeOrder) {
+			s.themes.SetMode(themeOrder[i])
+			s.invalidate()
+		}
+	})
+	d.Open().Subscribe(func(open bool) {
+		if open || s.themeQuiet {
+			return
+		}
+		if i := d.Selected().Get(); i >= 0 && i < len(themeOrder) {
+			s.keepTheme(themeOrder[i])
 		}
 	})
 	return d
 }
 
-// chooseTheme applies a mode the viewer picked and tells the host to keep it.
-func (s *Scene) chooseTheme(m toolkit.ThemeMode) {
-	if s.themes.Mode() != m {
-		s.themes.SetMode(m)
-		if s.onThemeMode != nil {
-			s.onThemeMode(m)
-		}
+// keepTheme commits m: the host is told to keep it, once.
+func (s *Scene) keepTheme(m toolkit.ThemeMode) {
+	if m == s.themeKept {
+		return
 	}
+	s.themeKept = m
+	if s.onThemeMode != nil {
+		s.onThemeMode(m)
+	}
+}
+
+// dismissTheme closes the theme list without choosing: the kept mode is shown
+// again, and nothing is written.
+func (s *Scene) dismissTheme() {
+	if !s.themeDD.PopoverOpen() {
+		return
+	}
+	s.setThemeQuiet(s.themeKept)
+	s.themeDD.Open().Set(false)
+	s.themeQuiet = false
 	s.invalidate()
+}
+
+// setThemeQuiet shows mode m, and the dropdown on it, without telling the host.
+// The caller clears themeQuiet.
+func (s *Scene) setThemeQuiet(m toolkit.ThemeMode) {
+	s.themeQuiet = true
+	s.themes.SetMode(m)
+	if i := slices.Index(themeOrder, m); i >= 0 {
+		s.themeDD.Selected().Set(i)
+	}
 }
 
 // SetThemeMode applies the mode the host restored, before the first frame,
 // without telling the host back.
 func (s *Scene) SetThemeMode(m toolkit.ThemeMode) {
-	s.themes.SetMode(m)
-	if i := slices.Index(themeOrder, m); i >= 0 && s.themeDD.Selected().Get() != i {
-		cb := s.onThemeMode
-		s.onThemeMode = nil
-		s.themeDD.Selected().Set(i)
-		s.onThemeMode = cb
-	}
+	s.themeKept = m
+	s.setThemeQuiet(m)
+	s.themeQuiet = false
 	s.invalidate()
 }
 
@@ -718,6 +752,7 @@ func (s *Scene) SetSystemDark(dark bool) { s.themes.SetSystemDark(dark) }
 // applyTheme takes the theme the manager now answers with.
 func (s *Scene) applyTheme() {
 	s.theme, s.dark = s.themes.Theme(), s.themes.Dark()
+	s.cardTh = nil
 	s.title.Ink = s.theme.Extra["brand_ink"]
 	s.logo.Ink = s.theme.Extra["brand_ink"]
 	s.applyTopologyTheme()

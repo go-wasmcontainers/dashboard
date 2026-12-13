@@ -367,7 +367,10 @@ func reaches(w toolkit.Widget, r *rect) bool {
 func (s *Scene) paint(p *painter.PixelPainter, only *rect) {
 	// The cards: the header, the navigation and the content, over the page's
 	// Slate ground.
-	ct := cardTheme(s.theme, s.dark)
+	if s.cardTh == nil {
+		s.cardTh = cardTheme(s.theme, s.dark)
+	}
+	ct := s.cardTh
 	for _, c := range []*toolkit.Frame{s.headCard, s.sideCard, s.bodyCard} {
 		if reaches(c, only) {
 			c.Draw(p, ct)
@@ -442,7 +445,12 @@ func (s *Scene) Click(x, y int) bool { return s.handled(s.click(x, y)) }
 
 func (s *Scene) click(x, y int) bool {
 	defer s.pullSelection()
-	if s.themeDD.PopoverClick(x, y) { // an open theme list takes the click first
+	if s.themeDD.PopoverOpen() { // an open theme list takes the click first
+		if pb := s.themeDD.PopoverBounds(); x >= pb.X && x < pb.X+pb.W && y >= pb.Y && y < pb.Y+pb.H {
+			s.themeDD.PopoverClick(x, y) // a row: chosen, and kept
+		} else {
+			s.dismissTheme() // elsewhere: closed, nothing chosen
+		}
 		return true
 	}
 	w := s.hit(x, y)
@@ -580,6 +588,13 @@ func (s *Scene) keyDown(key string) bool {
 	if t, ok := s.keyTarget().(*toolkit.Terminal); ok && t.ClaimsKey(ev) {
 		t.OnEvent(ev)
 		return true
+	}
+	if key == "Escape" && s.themeDD.PopoverOpen() {
+		s.dismissTheme() // not the toolkit's Escape: it restores a selection only a key-open saved
+		return true
+	}
+	if key == "Tab" {
+		s.dismissTheme() // leaving the control closes its list
 	}
 	switch {
 	case key == "F6":

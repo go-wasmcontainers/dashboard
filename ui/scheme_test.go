@@ -87,6 +87,58 @@ func TestThemeDropDown(t *testing.T) {
 	}
 }
 
+// Only a commit is kept. A list opened with the mouse and dismissed with Escape
+// (the toolkit's own Escape would restore a selection only a key-open saved,
+// i.e. system) leaves the choice alone, and so do arrows, Tab and a click
+// elsewhere; Enter and a click on a row commit.
+func TestThemeDismissalKeepsTheChoice(t *testing.T) {
+	r := newRig(t)
+	dd := r.s.themeDD
+	var saved []toolkit.ThemeMode
+	r.s.OnThemeMode(func(m toolkit.ThemeMode) { saved = append(saved, m) })
+	r.pickTheme(1) // dark, kept
+	if len(saved) != 1 || saved[0] != toolkit.ThemeDark {
+		t.Fatalf("saved %v, want [dark]", saved)
+	}
+	open := func() {
+		b := dd.Bounds()
+		r.s.Click(b.X+2, b.Y+2)
+		if !dd.PopoverOpen() {
+			t.Fatal("the list did not open")
+		}
+	}
+	check := func(what string) {
+		t.Helper()
+		if r.s.ThemeMode() != toolkit.ThemeDark || dd.Current() != "dark" || dd.PopoverOpen() || len(saved) != 1 {
+			t.Fatalf("%s: mode %v current %q open %v saved %v; want dark kept, nothing written", what, r.s.ThemeMode(), dd.Current(), dd.PopoverOpen(), saved)
+		}
+	}
+	open() // by mouse
+	r.s.KeyDown("Escape")
+	check("mouse-open + Escape")
+	open()
+	r.s.KeyDown("Tab")
+	check("mouse-open + Tab")
+	r.s.setFocus(dd)
+	r.s.KeyDown("ArrowDown") // key-open
+	r.s.KeyDown("ArrowDown") // light, shown but not kept
+	if r.s.ThemeMode() != toolkit.ThemeLight || len(saved) != 1 {
+		t.Fatalf("arrows: mode %v saved %v, want light shown, nothing written", r.s.ThemeMode(), saved)
+	}
+	r.s.KeyDown("Escape")
+	check("arrows + Escape")
+	r.s.KeyDown("ArrowDown")
+	r.s.KeyDown("ArrowUp")
+	r.s.Click(2, 2)
+	check("arrows + click elsewhere")
+	r.s.KeyDown("ArrowDown")
+	r.s.KeyDown("ArrowDown") // light
+	r.s.KeyDown("Enter")
+	if len(saved) != 2 || saved[1] != toolkit.ThemeLight || r.s.ThemeMode() != toolkit.ThemeLight || dd.PopoverOpen() {
+		t.Fatalf("Enter: mode %v saved %v, want light kept", r.s.ThemeMode(), saved)
+	}
+}
+
 // SetThemeMode (the host's restored choice) applies without telling the host
 // back, and the control shows it.
 func TestSetThemeModeIsSilent(t *testing.T) {

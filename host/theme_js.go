@@ -15,13 +15,22 @@ import (
 // absent value or a dropped write, never a crash before the first frame.
 type localStore struct{ g js.Value }
 
+// storage is window.localStorage, read through Reflect.get. A property read
+// with js.Value.Get is not guarded by wasm_exec.js (its valueGet has no
+// try/catch), so the SecurityError a blocked storage throws would end the
+// program; a Call is guarded, and turns the exception into a Go panic that the
+// callers recover.
+func (l localStore) storage() js.Value {
+	return js.Global().Get("Reflect").Call("get", l.g, "localStorage")
+}
+
 func (l localStore) Get(key string) (v string, ok bool) {
 	defer func() {
 		if recover() != nil {
 			v, ok = "", false
 		}
 	}()
-	st := l.g.Get("localStorage")
+	st := l.storage()
 	if st.IsUndefined() || st.IsNull() {
 		return "", false
 	}
@@ -34,7 +43,7 @@ func (l localStore) Get(key string) (v string, ok bool) {
 
 func (l localStore) Set(key, value string) {
 	defer func() { _ = recover() }()
-	if st := l.g.Get("localStorage"); !st.IsUndefined() && !st.IsNull() {
+	if st := l.storage(); !st.IsUndefined() && !st.IsNull() {
 		st.Call("setItem", key, value)
 	}
 }
