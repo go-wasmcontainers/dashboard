@@ -125,7 +125,7 @@ func (s *Scene) layout() {
 	s.buildPage() // the fixed sizes are device pixels: rebuilt for the pixel ratio
 	g := u(gap)
 	s.rootCol.SetBounds(rect{W: s.w, H: s.h})
-	row(s.headSlot.Bounds(), s.logo, logoW, s.title, 300, s.version, 0, s.themeBtn, 130)
+	row(s.headSlot.Bounds(), s.logo, logoW, s.title, 300, s.version, 0, s.themeDD, 130)
 	c := s.content()
 	s.nav.SetBounds(s.sideSlot.Bounds())
 	row(s.footSlot.Bounds(), s.hint, 0, s.errLabel, 0)
@@ -209,7 +209,7 @@ func (s *Scene) widgets() []toolkit.Widget {
 	case vm.ViewSurfaces:
 		out = append(out, s.surfaceWidgets()...)
 	}
-	return append(out, s.themeBtn)
+	return append(out, s.themeDD)
 }
 
 // visible are the display-only widgets drawn with the interactive ones.
@@ -367,9 +367,10 @@ func reaches(w toolkit.Widget, r *rect) bool {
 func (s *Scene) paint(p *painter.PixelPainter, only *rect) {
 	// The cards: the header, the navigation and the content, over the page's
 	// Slate ground.
+	ct := cardTheme(s.theme, s.dark)
 	for _, c := range []*toolkit.Frame{s.headCard, s.sideCard, s.bodyCard} {
 		if reaches(c, only) {
-			c.Draw(p, s.theme)
+			c.Draw(p, ct)
 		}
 	}
 	s.logo.Draw(p, s.theme)
@@ -391,6 +392,11 @@ func (s *Scene) paint(p *painter.PixelPainter, only *rect) {
 			th = termTheme(s.theme)
 		}
 		w.Draw(p, th)
+	}
+	// The theme list floats over the page: drawn last, as a toolkit.PopoverHost
+	// would (the scene routes its own events, so it does that half itself).
+	if s.themeDD.PopoverOpen() {
+		s.themeDD.DrawPopover(p, s.theme)
 	}
 }
 
@@ -436,6 +442,9 @@ func (s *Scene) Click(x, y int) bool { return s.handled(s.click(x, y)) }
 
 func (s *Scene) click(x, y int) bool {
 	defer s.pullSelection()
+	if s.themeDD.PopoverClick(x, y) { // an open theme list takes the click first
+		return true
+	}
 	w := s.hit(x, y)
 	if w == nil {
 		if s.pointer(vm.PointerDown, x, y) {

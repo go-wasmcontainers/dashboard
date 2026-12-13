@@ -76,7 +76,8 @@ type Scene struct {
 	prev []byte
 
 	title, version *toolkit.Label
-	themeBtn       *toolkit.Button
+	themeDD        *toolkit.DropDown // the theme mode: system, dark or light
+	onThemeMode    func(toolkit.ThemeMode)
 	nav            *toolkit.ListBox
 
 	// containers view
@@ -253,8 +254,7 @@ func (s *Scene) build() {
 	s.title = toolkit.NewLabel("go-wasmcontainers · dashboard")
 	s.version = toolkit.NewLabel("")
 	bindLabel(s.version, func() string { return a.EngineVersion.Get() }, inv, a.EngineVersion)
-	s.themeBtn = button("", s.cycleTheme)
-	s.themeBtn.Label().Set(themeLabel(s.themes.Mode()))
+	s.themeDD = newThemeDropDown(s)
 	s.logo = toolkit.NewStatusIcon(iconoir.Drawer("network-right"))
 	s.title.Ink = s.theme.Extra["brand_ink"]
 	s.logo.Ink = s.theme.Extra["brand_ink"]
@@ -654,29 +654,66 @@ func (s *Scene) openPanel(p int) {
 // card is an empty toolkit card: the rounded Surface, the soft border and the
 // shadow Slate gives it, drawn as a ground under the widgets set on it.
 func card(in toolkit.Widget) *toolkit.Frame {
-	f := toolkit.NewFrame(in)
-	f.Card = true // the toolkit's own radius, as agentscope's cards
+	f := toolkit.NewFrame(in) // drawn with cardTheme: its own, softer outline
+	f.Card = true             // the toolkit's own radius, as agentscope's cards
 	f.Padding = cardPad
 	return f
 }
 
-// cycleTheme is the theme button: the toolkit's mode list in order (system,
-// then dark, then light).
-func (s *Scene) cycleTheme() {
-	modes := toolkit.ThemeModes
-	cur := slices.Index(modes, s.themes.Mode())
-	s.themes.SetMode(modes[(cur+1)%len(modes)])
-	s.themeBtn.Label().Set(themeLabel(s.themes.Mode()))
+// themeOrder is the order the theme dropdown lists the modes in.
+var themeOrder = []toolkit.ThemeMode{toolkit.ThemeSystem, toolkit.ThemeDark, toolkit.ThemeLight}
+
+// newThemeDropDown is the header's theme selector: the three modes listed, the
+// current one highlighted (and shown on the closed control), any of them
+// picked directly.
+func newThemeDropDown(s *Scene) *toolkit.DropDown {
+	opts := make([]string, len(themeOrder))
+	for i, m := range themeOrder {
+		opts[i] = m.String()
+	}
+	d := toolkit.NewDropDown(opts, slices.Index(themeOrder, s.themes.Mode()))
+	d.Selected().Subscribe(func(i int) {
+		if i >= 0 && i < len(themeOrder) {
+			s.chooseTheme(themeOrder[i])
+		}
+	})
+	return d
+}
+
+// chooseTheme applies a mode the viewer picked and tells the host to keep it.
+func (s *Scene) chooseTheme(m toolkit.ThemeMode) {
+	if s.themes.Mode() != m {
+		s.themes.SetMode(m)
+		if s.onThemeMode != nil {
+			s.onThemeMode(m)
+		}
+	}
 	s.invalidate()
 }
+
+// SetThemeMode applies the mode the host restored, before the first frame,
+// without telling the host back.
+func (s *Scene) SetThemeMode(m toolkit.ThemeMode) {
+	s.themes.SetMode(m)
+	if i := slices.Index(themeOrder, m); i >= 0 && s.themeDD.Selected().Get() != i {
+		cb := s.onThemeMode
+		s.onThemeMode = nil
+		s.themeDD.Selected().Set(i)
+		s.onThemeMode = cb
+	}
+	s.invalidate()
+}
+
+// OnThemeMode registers what the host does with a mode the viewer picks (keep it).
+func (s *Scene) OnThemeMode(f func(toolkit.ThemeMode)) { s.onThemeMode = f }
+
+// ThemeMode is the mode in force.
+func (s *Scene) ThemeMode() toolkit.ThemeMode { return s.themes.Mode() }
 
 // SetSystemDark records the system's preference (the host reads
 // prefers-color-scheme and calls this on load and on every change). It repaints
 // when the mode is "system" and the preference changed what is shown.
 func (s *Scene) SetSystemDark(dark bool) { s.themes.SetSystemDark(dark) }
-
-// themeLabel is the theme button's text for a mode.
-func themeLabel(m toolkit.ThemeMode) string { return "Theme: " + m.String() }
 
 // applyTheme takes the theme the manager now answers with.
 func (s *Scene) applyTheme() {

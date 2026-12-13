@@ -106,3 +106,46 @@ func TestBorderContrast(t *testing.T) {
 		}
 	}
 }
+
+// TestNavContrast measures the navigation's ink against its card ground in
+// both themes (WCAG 2.1 SC 1.4.3 for the labels, 4.5:1; SC 1.4.11 for the
+// icons, 3:1): the unselected rows (OnSurface over the card's Surface) and
+// the selected row (the accent ink over the accent fill). In dark the selected
+// row was white over the light brand accent, about 2:1.
+func TestNavContrast(t *testing.T) {
+	for name, th := range map[string]*toolkit.Theme{"light": Light(), "dark": Dark()} {
+		for row, c := range map[string][2]toolkit.RGBA{
+			"unselected": {th.OnSurface, th.Surface},
+			"selected":   {th.Extra["OnAccent"], th.Accent},
+		} {
+			r := toolkit.ContrastRatio(c[0], c[1])
+			t.Logf("%s nav %s ink on its ground: %.2f:1", name, row, r)
+			if r < 4.5 { // text; the icons (>= 3:1) share the ink, so they pass with it
+				t.Errorf("%s nav %s: %.2f:1, want >= 4.5 (text) and >= 3 (icons)", name, row, r)
+			}
+		}
+	}
+}
+
+// TestCardBorderIsSofterThanTableEdge: the cards' outline is the softer
+// Slate one while the theme's Border (table edges) keeps 3:1 against the
+// grounds (TestBorderContrast); the card border is genuinely less contrasted
+// than the table edge, and still visible against the page.
+func TestCardBorderIsSofterThanTableEdge(t *testing.T) {
+	for name, dark := range map[string]bool{"light": false, "dark": true} {
+		th := Light()
+		if dark {
+			th = Dark()
+		}
+		ct := cardTheme(th, dark)
+		edge := toolkit.ContrastRatio(th.Border, th.Surface)
+		soft := toolkit.ContrastRatio(ct.Border, th.Surface)
+		t.Logf("%s: table edge %.2f:1, card border %.2f:1 on the card", name, edge, soft)
+		if soft >= edge {
+			t.Errorf("%s: card border %.2f:1 is not softer than the table edge %.2f:1", name, soft, edge)
+		}
+		if ct.Border == th.Border || ct.Surface != th.Surface {
+			t.Errorf("%s: cardTheme must change only the border", name)
+		}
+	}
+}
