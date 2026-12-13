@@ -75,6 +75,9 @@ type Terminal struct {
 	*shellterm.Session
 	// ShowActions echoes each dashboard action's command line here.
 	ShowActions *mvvm.Observable[bool]
+
+	attached bool     // the view attached the session (UI goroutine only)
+	pending  []string // notes made before that
 }
 
 // greeting is written once, before the first prompt.
@@ -100,5 +103,40 @@ func (t *Terminal) note(line string) {
 	if !t.ShowActions.Get() {
 		return
 	}
-	t.Note("\x1b[2m# dashboard: " + Clean(line, 500) + "\x1b[0m")
+	text := "\x1b[2m# dashboard: " + Clean(line, 500) + "\x1b[0m"
+	if !t.attached {
+		// The view attaches the session at its first layout; the session
+		// drops notes before that, so keep the latest ones for Attached.
+		if len(t.pending) == maxPendingNotes {
+			t.pending = append(t.pending[:0], t.pending[1:]...)
+		}
+		t.pending = append(t.pending, text)
+		return
+	}
+	t.Note(text)
+}
+
+// Attach attaches the session (see shellterm.Session.Attach) and shows the
+// notes made before it. A view that binds through shellterm.Bind calls
+// Attached itself.
+func (t *Terminal) Attach(out func(string), clear func()) {
+	t.Session.Attach(out, clear)
+	t.Attached()
+}
+
+// maxPendingNotes bounds the notes kept before the view attaches the session.
+const maxPendingNotes = 200
+
+// Attached records that the view attached the session (after its first
+// layout) and shows, in order, the notes made before. Call it on the UI
+// goroutine, once, after the attach.
+func (t *Terminal) Attached() {
+	if t.attached {
+		return
+	}
+	t.attached = true
+	for _, text := range t.pending {
+		t.Note(text)
+	}
+	t.pending = nil
 }

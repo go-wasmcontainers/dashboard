@@ -56,6 +56,7 @@ func (s *Scene) bindTerm() {
 	// The fit happened before OnResize was set: tell the session the width.
 	cols, _ := s.term.Screen().Size()
 	s.app.Terminal.Session.Resize(cols)
+	s.app.Terminal.Attached() // the actions made before the first layout
 }
 
 // openShell opens a shell in container r and shows it.

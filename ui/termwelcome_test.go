@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -26,6 +27,19 @@ func TestTerminalWelcomeOneRow(t *testing.T) {
 		}
 	}
 	t.Fatalf("welcome sentence is not on a single row (grid %d cols):\n%s", cols, r.s.Probe().Terminal)
+}
+
+// TestTerminalShowsActionsMadeBeforeFirstOpen: an action made in another view
+// before the Terminal view is first opened (the session attaches at its first
+// layout) still shows in the terminal.
+func TestTerminalShowsActionsMadeBeforeFirstOpen(t *testing.T) {
+	r := newRig(t)
+	r.app.Do("wctr stop web", func(context.Context) error { return nil })
+	r.app.View.Set(vm.ViewTerminal)
+	r.frame()
+	r.until("the action in the terminal", func(p Probe) bool {
+		return strings.Contains(p.Terminal, "# dashboard: wctr stop web")
+	})
 }
 
 // TestTerminalSessionBoundOnce: every layout of the Terminal view runs

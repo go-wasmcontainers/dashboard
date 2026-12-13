@@ -54,10 +54,11 @@ func (r *termRig) typeWait(in, want string) {
 func TestTerminal(t *testing.T) {
 	r := newTermRig(t)
 	term := r.app.Terminal
-	term.note("before attach: not shown")
+	term.note("before attach: shown after the greeting, once")
 	r.attach()
 	r.attach() // greets once
-	if !strings.HasPrefix(r.text(), "wctr in the dashboard") || strings.Count(r.text(), "in the dashboard") != 1 || strings.Contains(r.text(), "before attach") {
+	r.until("the note made before the attach", func() bool { return strings.Contains(r.text(), "# dashboard: before attach") })
+	if !strings.HasPrefix(r.text(), "wctr in the dashboard") || strings.Count(r.text(), "in the dashboard: Web") != 1 || strings.Count(r.text(), "before attach") != 1 {
 		t.Fatalf("greeting = %q", r.text())
 	}
 	r.typeWait("wctr ps\r", "no shell attached")
