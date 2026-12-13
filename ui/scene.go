@@ -15,7 +15,6 @@ import (
 	"github.com/go-opentype/fonts/jetbrainsmono"
 	"github.com/go-widgets/mvvm"
 	"github.com/go-widgets/painter"
-	"github.com/go-widgets/shellterm"
 	"github.com/go-widgets/toolkit"
 	"github.com/go-widgets/toolkit/iconoir"
 	"github.com/go-widgets/webcanvas"
@@ -169,6 +168,9 @@ type Scene struct {
 
 	// terminal view
 	term *toolkit.Terminal
+	// termBound is set once the session is attached to term, which waits for
+	// the first layout (see bindTerm).
+	termBound bool
 
 	// footer
 	hint, errLabel *toolkit.Label
@@ -472,9 +474,7 @@ func (s *Scene) build() {
 	// Terminal.
 	s.term = toolkit.NewTerminal(80, 24, 5000)
 	s.term.Font = monoFont
-	// Input, resize, output and clear (screen and scrollback) between the
-	// widget and the session: go-widgets/shellterm, shared with wasmdesk.
-	shellterm.Bind(s.term, a.Terminal.Session, func() { inv(s.term) })
+	// The session is bound to it at the first layout (bindTerm), not here.
 
 	// Footer.
 	s.hint = toolkit.NewLabel("")
