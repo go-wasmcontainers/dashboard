@@ -27,3 +27,27 @@ func TestTerminalWelcomeOneRow(t *testing.T) {
 	}
 	t.Fatalf("welcome sentence is not on a single row (grid %d cols):\n%s", cols, r.s.Probe().Terminal)
 }
+
+// TestTerminalSessionBoundOnce: every layout of the Terminal view runs
+// bindTerm; only the first may attach the session, or the greeting would be
+// written again at each frame.
+func TestTerminalSessionBoundOnce(t *testing.T) {
+	r := newRig(t)
+	r.app.View.Set(vm.ViewTerminal)
+	r.frame()
+	r.s.bindTerm()
+	r.s.bindTerm()
+	r.frame()
+	if n := strings.Count(r.s.Probe().Terminal, "wctr in the dashboard"); n != 1 {
+		t.Fatalf("greeting written %d times, want once:\n%s", n, r.s.Probe().Terminal)
+	}
+	// Bind replaces the terminal's callbacks: a second bind would take back
+	// a hook installed after the first one.
+	hits := 0
+	r.s.term.OnResize = func(int, int) { hits++ }
+	r.s.bindTerm()
+	r.s.term.OnResize(100, 30)
+	if hits != 1 {
+		t.Fatalf("a second bindTerm replaced the terminal's OnResize (hook called %d times, want 1)", hits)
+	}
+}
