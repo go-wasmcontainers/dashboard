@@ -129,11 +129,8 @@ const maxPendingNotes = 200
 
 // Attached records that the view attached the session (after its first
 // layout) and shows, in order, the notes made before. Call it on the UI
-// goroutine, once, after the attach.
+// goroutine, after the attach (a second call has nothing left to show).
 func (t *Terminal) Attached() {
-	if t.attached {
-		return
-	}
 	t.attached = true
 	for _, text := range t.pending {
 		t.Note(text)
