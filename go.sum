@@ -44,8 +44,8 @@ github.com/go-widgets/mvvm v0.15.0 h1:VvZiLB7gm+5CIEeQH3GNI53ytUndzOznT/fJvaG8hO
 github.com/go-widgets/mvvm v0.15.0/go.mod h1:ZJj5M8zDg/gdzcvdWnJgZj/fcV0qe84fALq+EQVzUOM=
 github.com/go-widgets/painter v0.22.0 h1:/W6/j34gwqYXYzkS8H98gVYKZ3MsZOb25on1LHxJy6c=
 github.com/go-widgets/painter v0.22.0/go.mod h1:uwNd4vsDklrWHtRaq+/Y65/qlw6FWfhXtlWvke1fulw=
-github.com/go-widgets/shellterm v0.1.2 h1:7MtnuHtWkp4v9FF471PyyCjoLUoZgY6CT9g1GflcEJY=
-github.com/go-widgets/shellterm v0.1.2/go.mod h1:aKLBjoQo61JquEUzQm6C/LXwYlDfGXrKcDFgSKIsyQM=
+github.com/go-widgets/shellterm v0.1.3 h1:9Myqz1aM19pgSyaf5Y3jfISBxz+QKi5ImkkPgITNtCk=
+github.com/go-widgets/shellterm v0.1.3/go.mod h1:TQGbxEvHPzcX8Rgtnt7g0z1nNIjpdHlGjoO4m+shS5Q=
 github.com/go-widgets/textinput v0.1.1 h1:3NZD5CJm5XYSWA3YzQ64tXC86gnEQ0UlNPL5qJeIUSs=
 github.com/go-widgets/textinput v0.1.1/go.mod h1:Y/k3PDtUEMQ/4psCVKdmUStNWa/EsVAMcCKG2lEtQ5c=
 github.com/go-widgets/toolkit v0.431.0 h1:pDaKYxM4jvzYdYnhJ4K4t5bh4eNwiGNpC1nn/Hn9/sA=
