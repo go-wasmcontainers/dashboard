@@ -163,3 +163,26 @@ func TestWctrShell(t *testing.T) {
 type failRT struct{}
 
 func (failRT) RoundTrip(*http.Request) (*http.Response, error) { return nil, context.DeadlineExceeded }
+
+// Notes made before the attach and replayed by it reach the screen in the
+// order they were made (shellterm.Session.Note keeps order from v0.1.3).
+func TestTerminalReplaysNotesInOrder(t *testing.T) {
+	r := newTermRig(t)
+	const n = 100
+	for i := 0; i < n; i++ {
+		r.app.Terminal.note("note-" + strconv.Itoa(1000+i))
+	}
+	r.attach()
+	r.until("last note", func() bool { return strings.Contains(r.text(), "note-"+strconv.Itoa(1000+n-1)) })
+	txt, last := r.text(), -1
+	for i := 0; i < n; i++ {
+		at := strings.Index(txt, "note-"+strconv.Itoa(1000+i))
+		if at < 0 {
+			t.Fatalf("note %d missing", i)
+		}
+		if at < last {
+			t.Fatalf("note %d came out before note %d", i, i-1)
+		}
+		last = at
+	}
+}

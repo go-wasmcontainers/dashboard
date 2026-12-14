@@ -9,7 +9,7 @@ require (
 	github.com/go-wasmcontainers/engine v0.52.0
 	github.com/go-widgets/mvvm v0.15.0
 	github.com/go-widgets/painter v0.22.0
-	github.com/go-widgets/shellterm v0.1.2
+	github.com/go-widgets/shellterm v0.1.3
 	github.com/go-widgets/toolkit v0.431.0
 	github.com/go-widgets/webcanvas v0.17.1
 	github.com/mxschmitt/playwright-go v0.6401.0
