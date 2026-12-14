@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -54,10 +55,11 @@ func (r *termRig) typeWait(in, want string) {
 func TestTerminal(t *testing.T) {
 	r := newTermRig(t)
 	term := r.app.Terminal
-	term.note("before attach: not shown")
+	term.note("before attach: shown after the greeting, once")
 	r.attach()
 	r.attach() // greets once
-	if !strings.HasPrefix(r.text(), "wctr in the dashboard") || strings.Count(r.text(), "in the dashboard") != 1 || strings.Contains(r.text(), "before attach") {
+	r.until("the note made before the attach", func() bool { return strings.Contains(r.text(), "# dashboard: before attach") })
+	if !strings.HasPrefix(r.text(), "wctr in the dashboard") || strings.Count(r.text(), "in the dashboard: Web") != 1 || strings.Count(r.text(), "before attach") != 1 {
 		t.Fatalf("greeting = %q", r.text())
 	}
 	r.typeWait("wctr ps\r", "no shell attached")
@@ -106,6 +108,21 @@ func TestTerminal(t *testing.T) {
 	term.note("wctr rm hidden")
 	if strings.Contains(r.text(), "hidden") {
 		t.Error("note shown while off")
+	}
+}
+
+// Notes made before the attach are bounded: the oldest give way.
+func TestTerminalPendingNotesBounded(t *testing.T) {
+	r := newTermRig(t)
+	term := r.app.Terminal
+	for i := 0; i < maxPendingNotes+5; i++ {
+		term.note("n" + strconv.Itoa(i))
+	}
+	if len(term.pending) != maxPendingNotes {
+		t.Fatalf("pending = %d, want %d", len(term.pending), maxPendingNotes)
+	}
+	if !strings.Contains(term.pending[0], "n5") || !strings.Contains(term.pending[maxPendingNotes-1], "n"+strconv.Itoa(maxPendingNotes+4)) {
+		t.Errorf("kept %q .. %q, want the latest", term.pending[0], term.pending[maxPendingNotes-1])
 	}
 }
 

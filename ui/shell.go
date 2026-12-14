@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/go-widgets/shellterm"
 	"github.com/go-widgets/toolkit"
 
 	"github.com/go-wasmcontainers/dashboard/vm"
@@ -37,6 +38,25 @@ func (s *Scene) buildShell() {
 		return d.State.Get()
 	}, inv, d.State, sh.Line, sh.Status, s.detail.Active())
 	sh.Running.SubscribeChanged(func() { s.updateButtons(); inv() })
+}
+
+// bindTerm attaches the Terminal view's session to its widget, once, right
+// after the first layout gave the widget its bounds. Attaching writes the
+// greeting, and the screen does not reflow lines it already wrapped: written
+// while the grid was still the 80x24 it is created with, the welcome sentence
+// would stay broken at column 80 once the grid is fitted to the view.
+// go-widgets/shellterm does the binding (input, resize, output and clear),
+// shared with wasmdesk.
+func (s *Scene) bindTerm() {
+	if s.termBound {
+		return
+	}
+	s.termBound = true
+	shellterm.Bind(s.term, s.app.Terminal.Session, func() { s.invalidate(s.term) })
+	// The fit happened before OnResize was set: tell the session the width.
+	cols, _ := s.term.Screen().Size()
+	s.app.Terminal.Session.Resize(cols)
+	s.app.Terminal.Attached() // the actions made before the first layout
 }
 
 // openShell opens a shell in container r and shows it.

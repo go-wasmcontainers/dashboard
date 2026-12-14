@@ -176,6 +176,7 @@ func (s *Scene) layout() {
 		s.layoutTopology(bar, body)
 	case vm.ViewTerminal:
 		s.term.SetBounds(c)
+		s.bindTerm()
 	case vm.ViewSurfaces:
 		s.layoutSurfaces(c)
 	}
