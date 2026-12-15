@@ -192,7 +192,7 @@ func (a *App) reconciled(ctx context.Context, n engine.Network, typed Egress) Eg
 	if typed.Logs {
 		return typed
 	}
-	key := n.ID + "/" + n.Name
+	key := logsKey(n)
 	a.logsMu.Lock()
 	c, ok := a.logsCache[key]
 	a.logsMu.Unlock()
@@ -215,6 +215,22 @@ func (a *App) reconciled(ctx context.Context, n engine.Network, typed Egress) Eg
 	return out
 }
 
+func logsKey(n engine.Network) string { return n.ID + "/" + n.Name }
+
+// pruneLogs drops the cached answer of every network that is no longer listed,
+// so the cache holds at most the networks of the last read (<= MaxTopoNetworks):
+// it neither grows with the networks a long-lived page has seen nor fills up
+// and stops caching the live ones.
+func (a *App) pruneLogs(live map[string]bool) {
+	a.logsMu.Lock()
+	defer a.logsMu.Unlock()
+	for k := range a.logsCache {
+		if !live[k] {
+			delete(a.logsCache, k)
+		}
+	}
+}
+
 func (a *App) read(ctx context.Context) snapshot {
 	var s snapshot
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -232,10 +248,12 @@ func (a *App) read(ctx context.Context) snapshot {
 	s.networks, s.netErr = a.eng.Networks(ctx)
 	if s.netErr == nil {
 		s.egress = map[string]Egress{}
+		live := map[string]bool{}
 		for i, n := range s.networks {
 			if i >= MaxTopoNetworks {
 				break
 			}
+			live[logsKey(n)] = true
 			// An engine from v0.52.0 types the egress in the list itself.
 			if e, ok := EgressOf(n); ok {
 				// A typed Logs:false cannot tell absent from false or from a
@@ -249,6 +267,7 @@ func (a *App) read(ctx context.Context) snapshot {
 				s.egress[n.Name] = ParseEgress(raw)
 			}
 		}
+		a.pruneLogs(live)
 	}
 	if df, err := a.eng.DiskUsage(ctx); err == nil {
 		s.df = &df

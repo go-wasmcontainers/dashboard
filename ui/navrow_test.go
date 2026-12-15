@@ -36,3 +36,21 @@ func TestNavRowPitchScalesOnce(t *testing.T) {
 		}
 	}
 }
+
+// TestNavRowPitchBuiltAtRatio builds the scene with the metric scale already
+// above 1, so the assignment in build is the only one that decides the pitch.
+func TestNavRowPitchBuiltAtRatio(t *testing.T) {
+	old := toolkit.MetricScale()
+	t.Cleanup(func() { toolkit.SetMetricScale(old) })
+	toolkit.SetMetricScale(2)
+	r := newRig(t)
+	if got, want := r.s.nav.RowHeight, int(navRowH); got != want {
+		t.Errorf("nav.RowHeight = %d, want the logical %d", got, want)
+	}
+	w, h := r.s.Resize(2*1280, 2*800)
+	r.buf = make([]byte, 4*w*h)
+	r.frame()
+	if got, want := navPitch(t, r), 2*navRowH; got != want {
+		t.Errorf("nav row pitch = %d device px, want %d", got, want)
+	}
+}
