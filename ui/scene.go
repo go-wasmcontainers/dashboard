@@ -265,7 +265,7 @@ func (s *Scene) build() {
 	s.logo.Ink = s.theme.Extra["brand_ink"]
 
 	s.nav = toolkit.NewListBox(vm.ViewNames[:])
-	s.nav.RowHeight = u(navRowH)
+	s.nav.RowHeight = navRowH // logical: ListBox scales it itself
 	s.nav.ItemRenderer = navItem
 	s.nav.Selected().Set(a.View.Get())
 	s.nav.Selected().Subscribe(func(i int) {
