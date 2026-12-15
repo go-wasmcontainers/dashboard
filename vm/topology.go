@@ -219,27 +219,27 @@ func ParseEgress(raw []byte) Egress {
 	if len(raw) == 0 || len(raw) > maxEgressJSON {
 		return Egress{}
 	}
-	top, ok := jsonFields(raw)
+	top, ok := jsonFieldsOf(raw, wantTop)
 	if !ok || !json.Valid(raw) {
 		return Egress{}
 	}
 	// Keys match without regard to case, and a key given twice does not hide the
 	// one that decodes. Each field is decoded on its own: one of the wrong type
 	// is dropped, the others are kept.
-	f := mergedObjects(top["egress"]) // none: every field below is absent, the zero Egress
+	f := mergedObjects(top["egress"], wantEgress) // none: every field below is absent, the zero Egress
 	policy, _ := first[string](f["policy"])
 	reason, _ := first[string](f["reason"])
 	allowlist, _ := first[[]struct {
 		Host string `json:"Host"`
 		Port int    `json:"Port"`
 	}](f["allowlist"])
-	counters := mergedObjects(f["counters"])
+	counters := mergedObjects(f["counters"], wantCounters)
 	d, _ := first[*struct {
 		Host   string `json:"Host"`
 		Reason string `json:"Reason"`
 	}](counters["lastdenied"])
 	in := egressFields{policy: policy, reason: reason, allowed: len(allowlist)}
-	g := mergedObjects(f["gateway"]) // none: every field below is absent
+	g := mergedObjects(f["gateway"], wantGateway) // none: every field below is absent
 	in.gwKind, _ = first[string](g["kind"])
 	in.gwOperator, _ = first[string](g["operator"])
 	in.gwState, _ = first[string](g["state"])
@@ -264,6 +264,14 @@ func ParseEgress(raw []byte) Egress {
 // value. ok is false when raw is not an object. A document that breaks off
 // keeps what was read before.
 func jsonFields(raw []byte) (map[string][]json.RawMessage, bool) {
+	return jsonFieldsOf(raw, nil)
+}
+
+// jsonFieldsOf is jsonFields keeping only the members whose lower-cased key is
+// in want (all of them when want is nil). A member nobody reads is skipped
+// without keeping a copy of its value, so a document full of unread keys costs
+// its decoding and no more.
+func jsonFieldsOf(raw []byte, want map[string]bool) (map[string][]json.RawMessage, bool) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
 		return nil, false
@@ -274,24 +282,44 @@ func jsonFields(raw []byte) (map[string][]json.RawMessage, bool) {
 		// with it: the loop ends there.
 		k, _ := dec.Token()
 		key, _ := k.(string)
+		key = strings.ToLower(key)
+		if want != nil && !want[key] {
+			var skip discard
+			if dec.Decode(&skip) != nil {
+				break
+			}
+			continue
+		}
 		var v json.RawMessage
 		if dec.Decode(&v) != nil {
 			break
 		}
-		key = strings.ToLower(key)
 		out[key] = append(out[key], v)
 	}
 	return out, true
 }
 
+// discard accepts any JSON value and keeps nothing.
+type discard struct{}
+
+func (*discard) UnmarshalJSON([]byte) error { return nil }
+
+// The members ParseEgress reads, per object.
+var (
+	wantTop      = map[string]bool{"egress": true}
+	wantEgress   = map[string]bool{"policy": true, "reason": true, "allowlist": true, "counters": true, "gateway": true}
+	wantCounters = map[string]bool{"lastdenied": true}
+	wantGateway  = map[string]bool{"kind": true, "operator": true, "state": true, "logs": true}
+)
+
 // mergedObjects is the fields of every candidate that is an object, the
 // candidates of one key kept in document order across all of them: an empty
 // object given first does not hide a later one. A candidate that is not an
 // object adds nothing (jsonFields gives it no fields).
-func mergedObjects(c []json.RawMessage) map[string][]json.RawMessage {
+func mergedObjects(c []json.RawMessage, want map[string]bool) map[string][]json.RawMessage {
 	out := map[string][]json.RawMessage{}
 	for _, r := range c {
-		f, _ := jsonFields(r)
+		f, _ := jsonFieldsOf(r, want)
 		for k, v := range f {
 			out[k] = append(out[k], v...)
 		}

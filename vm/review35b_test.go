@@ -69,7 +69,11 @@ func TestReview35ParseEgressWorstCases(t *testing.T) {
 		runtime.ReadMemStats(&after)
 		alloc := after.TotalAlloc - before.TotalAlloc
 		t.Logf("%-22s %7d bytes in: %8s, %6.1f MB allocated (x%.0f), allowed=%d", name, len(doc), took.Round(time.Millisecond), float64(alloc)/(1<<20), float64(alloc)/float64(len(doc)), e.Allowed)
-		if took > 40*time.Second || alloc > 512<<20 {
+		// Measured worst case (2026-12-15, one core): ~115 ms and 63x the document
+		// (a repeated key keeps every value, see jsonFieldsOf); under -race 1 s
+		// and 73x. The bounds sit a small factor above that, so a regression
+		// fails the test.
+		if took > 5*time.Second || alloc > uint64(100*len(doc)) {
 			t.Errorf("%s: unbounded: %s, %d bytes", name, took, alloc)
 		}
 		checkEgressBounds(t, e)
