@@ -44,17 +44,32 @@ func TestReview35ParseEgressWorstCases(t *testing.T) {
 		b.WriteString(`}}`)
 		return []byte(b.String())
 	}
+	// Unique keys that are never read, at each level a filter guards: the
+	// top, Egress.Gateway and Egress.Counters (wantTop, wantGateway,
+	// wantCounters). Without its filter each of these keeps every value.
+	uniqIn := func(prefix, suffix string) []byte {
+		var b strings.Builder
+		b.WriteString(prefix)
+		for i := 0; b.Len() < maxEgressJSON-64; i++ {
+			fmt.Fprintf(&b, `,"k%d":1`, i)
+		}
+		b.WriteString(suffix)
+		return []byte(b.String())
+	}
 	cases := map[string][]byte{
-		"dup egress scalars":   fill(`{"x":1`, `,"Egress":1`, `}`),
-		"dup egress objects":   fill(`{"x":1`, `,"Egress":{}`, `}`),
-		"dup gateway scalars":  fill(`{"Egress":{"x":1`, `,"Gateway":1`, `}}`),
-		"dup logs strings":     fill(`{"Egress":{"Gateway":{"x":1`, `,"Logs":""`, `}}}`),
-		"dup allowlist bad":    fill(`{"Egress":{"x":1`, `,"Allowlist":[{},1]`, `}}`),
-		"huge allowlist":       fill(`{"Egress":{"Allowlist":[{}`, `,{}`, `]}}`),
-		"unique keys":          uniq(),
-		"deep nesting":         []byte(`{"Egress":` + strings.Repeat("[", 500000) + strings.Repeat("]", 500000) + `}`),
-		"deep nesting objects": []byte(`{"Egress":` + strings.Repeat(`{"Gateway":`, 80000) + `1` + strings.Repeat("}", 80000) + `}`),
-		"huge strings":         []byte(`{"Egress":{"Policy":"gateway","Reason":"` + strings.Repeat("A", 500000) + `","Gateway":{"Kind":"relay","Operator":"` + strings.Repeat("́", 200000) + `"}}}`),
+		"unique keys at the top":  uniqIn(`{"Egress":{"x":1}`, `}`),
+		"unique keys in gateway":  uniqIn(`{"Egress":{"Gateway":{"x":1`, `}}}`),
+		"unique keys in counters": uniqIn(`{"Egress":{"Counters":{"x":1`, `}}}`),
+		"dup egress scalars":      fill(`{"x":1`, `,"Egress":1`, `}`),
+		"dup egress objects":      fill(`{"x":1`, `,"Egress":{}`, `}`),
+		"dup gateway scalars":     fill(`{"Egress":{"x":1`, `,"Gateway":1`, `}}`),
+		"dup logs strings":        fill(`{"Egress":{"Gateway":{"x":1`, `,"Logs":""`, `}}}`),
+		"dup allowlist bad":       fill(`{"Egress":{"x":1`, `,"Allowlist":[{},1]`, `}}`),
+		"huge allowlist":          fill(`{"Egress":{"Allowlist":[{}`, `,{}`, `]}}`),
+		"unique keys":             uniq(),
+		"deep nesting":            []byte(`{"Egress":` + strings.Repeat("[", 500000) + strings.Repeat("]", 500000) + `}`),
+		"deep nesting objects":    []byte(`{"Egress":` + strings.Repeat(`{"Gateway":`, 80000) + `1` + strings.Repeat("}", 80000) + `}`),
+		"huge strings":            []byte(`{"Egress":{"Policy":"gateway","Reason":"` + strings.Repeat("A", 500000) + `","Gateway":{"Kind":"relay","Operator":"` + strings.Repeat("́", 200000) + `"}}}`),
 	}
 	// Each case has its own allocation bound, as a multiple of the document,
 	// set above BOTH measurements (2026-12-15, TotalAlloc, one core / under
@@ -63,16 +78,19 @@ func TestReview35ParseEgressWorstCases(t *testing.T) {
 	// 100x, or reverting jsonFieldsOf (unique keys: 37x) would pass. A repeated
 	// key keeps every value by design, which is why those sit near 60-70x.
 	ratios := map[string]int{
-		"dup egress scalars":   100, // measured 63x / 73x under -race
-		"dup egress objects":   100, // 60x / 71x
-		"dup gateway scalars":  100, // 61x / 70x
-		"dup logs strings":     100, // 48x / 68x
-		"dup allowlist bad":    60,  // 31x / 42x
-		"huge allowlist":       65,  // 45x / 45x
-		"unique keys":          20,  // 5x / 13x
-		"deep nesting":         5,   // 0x / 0x
-		"deep nesting objects": 5,   // 2x / 2x
-		"huge strings":         15,  // 10x / 10x
+		"unique keys at the top":  14,  // 2x / 10x; wantTop = nil: 19x
+		"unique keys in gateway":  24,  // 8x / 16x; wantGateway = nil: 40x
+		"unique keys in counters": 24,  // 8x / 16x; wantCounters = nil: 40x
+		"dup egress scalars":      100, // measured 63x / 73x under -race
+		"dup egress objects":      100, // 60x / 71x
+		"dup gateway scalars":     100, // 61x / 70x
+		"dup logs strings":        100, // 48x / 68x
+		"dup allowlist bad":       60,  // 31x / 42x
+		"huge allowlist":          65,  // 45x / 45x
+		"unique keys":             20,  // 5x / 13x
+		"deep nesting":            5,   // 0x / 0x
+		"deep nesting objects":    5,   // 2x / 2x
+		"huge strings":            15,  // 10x / 10x
 	}
 	for name, doc := range cases {
 		ratio, ok := ratios[name]
@@ -91,8 +109,9 @@ func TestReview35ParseEgressWorstCases(t *testing.T) {
 		runtime.ReadMemStats(&after)
 		alloc := after.TotalAlloc - before.TotalAlloc
 		t.Logf("%-22s %7d bytes in: %8s, %6.1f MB allocated (x%.0f), allowed=%d", name, len(doc), took.Round(time.Millisecond), float64(alloc)/(1<<20), float64(alloc)/float64(len(doc)), e.Allowed)
-		// Time: worst ~115 ms (about 1 s under -race), bound 5 s.
-		if took > 5*time.Second || alloc > uint64(ratio*len(doc)) {
+		// Time: worst ~115 ms (about 3 s under -race on a loaded host); the bound
+		// is only a hang guard, 30 s, the allocation ratio is the real check.
+		if took > 30*time.Second || alloc > uint64(ratio*len(doc)) {
 			t.Errorf("%s: unbounded: %s, %d bytes (bound %dx)", name, took, alloc, ratio)
 		}
 		checkEgressBounds(t, e)
