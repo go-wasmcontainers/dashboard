@@ -100,14 +100,22 @@ func TestReview35ParseEgressWorstCases(t *testing.T) {
 		if len(doc) > maxEgressJSON {
 			t.Fatalf("%s: %d bytes, over the bound", name, len(doc))
 		}
-		var before, after runtime.MemStats
-		runtime.GC()
-		runtime.ReadMemStats(&before)
-		start := time.Now()
-		e := ParseEgress(doc)
-		took := time.Since(start)
-		runtime.ReadMemStats(&after)
-		alloc := after.TotalAlloc - before.TotalAlloc
+		// TotalAlloc counts the whole process, so a goroutine of another test or
+		// the runtime can only ADD to a reading: the smallest of three, taken
+		// around the call alone, is the call's own.
+		var e Egress
+		var took time.Duration
+		alloc := ^uint64(0)
+		for rep := 0; rep < 3; rep++ {
+			var before, after runtime.MemStats
+			runtime.GC()
+			runtime.ReadMemStats(&before)
+			start := time.Now()
+			e = ParseEgress(doc)
+			took = time.Since(start)
+			runtime.ReadMemStats(&after)
+			alloc = min(alloc, after.TotalAlloc-before.TotalAlloc)
+		}
 		t.Logf("%-22s %7d bytes in: %8s, %6.1f MB allocated (x%.0f), allowed=%d", name, len(doc), took.Round(time.Millisecond), float64(alloc)/(1<<20), float64(alloc)/float64(len(doc)), e.Allowed)
 		// Time: worst ~115 ms (about 3 s under -race on a loaded host); the bound
 		// is only a hang guard, 30 s, the allocation ratio is the real check.

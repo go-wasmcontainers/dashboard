@@ -61,7 +61,11 @@ func TestLogsCachePrunedOnReconcile(t *testing.T) {
 }
 
 // A network list that failed to read says nothing of which networks are gone:
-// the cache is kept.
+// the cache is kept. This guards the `netErr == nil` condition around
+// pruneLogs in read (an unreadable list has no live networks, so pruning it
+// would empty the cache and re-inspect every network on the next read); it does
+// not exercise the pruning itself, which TestLogsCachePrunedOnReconcile does.
+// A second read after the list comes back must find the entries still cached.
 func TestLogsCacheKeptWhenNetworksUnreadable(t *testing.T) {
 	h := newHarness(t)
 	h.f.set(func() {
@@ -74,5 +78,14 @@ func TestLogsCacheKeptWhenNetworksUnreadable(t *testing.T) {
 	h.refresh()
 	if got := h.app.logsCacheLen(); got != 3 {
 		t.Fatalf("cache holds %d entries after an unreadable list, want 3", got)
+	}
+	h.f.set(func() { h.f.netErr = nil; h.f.calls = nil })
+	h.refresh()
+	h.f.mu.Lock()
+	defer h.f.mu.Unlock()
+	for _, c := range h.f.calls {
+		if strings.HasPrefix(c, "network inspect ") {
+			t.Fatalf("the cache was lost across an unreadable list: %q", c)
+		}
 	}
 }
