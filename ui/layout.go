@@ -37,7 +37,7 @@ func (s *Scene) SetPixelRatio(r float64) {
 	toolkit.SetMetricScale(r)
 	f := monoFace(r)
 	s.term.Font, s.logs.Font = f, f
-	s.nav.RowHeight = u(navRowH)
+	s.nav.RowHeight = navRowH // logical: ListBox scales it itself
 	s.dirty, s.full = true, true
 }
 
