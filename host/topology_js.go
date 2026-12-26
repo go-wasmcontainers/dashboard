@@ -10,19 +10,13 @@ import (
 	"github.com/go-wasmcontainers/dashboard/vm"
 )
 
-// Limits on what the page may report as sounding containers: the page is not
-// trusted with the size of the list.
-const (
-	maxActive      = 256
-	maxActiveLabel = 128
-)
-
 // ConnectTopology joins the Topology view to its page:
 //
 //   - the page-wide mute reaches window.wctrAudio.setGlobalMute(muted);
 //   - the page reports which containers have a sound stream by calling
-//     window.__wctrSoundActive(["name or id", ...]) (the playground's
-//     web/audio.js), which the speakers of the graph follow;
+//     window.__wctrSoundActive(["container ID", ...]) (the playground's
+//     web/audio.js), which the speakers of the graph follow; an ID that is not
+//     a vm.ValidAudioKey is ignored, never shortened;
 //   - a page that offers window.__wctrCompose = {pick(), export(project)}
 //     enables Import compose and Export compose (a file picker, a download).
 //
@@ -40,13 +34,13 @@ func ConnectTopology(g js.Value, app *vm.App, q *mvvm.Queue) {
 		}
 		list := a[0]
 		n := list.Length()
-		if n > maxActive {
-			n = maxActive
+		if n > vm.MaxSoundKeys { // the page is not trusted with the size of the list
+			n = vm.MaxSoundKeys
 		}
 		ids := make([]string, 0, n)
 		for i := 0; i < n; i++ {
 			if v := list.Index(i); v.Type() == js.TypeString {
-				if s := v.String(); len(s) <= maxActiveLabel {
+				if s := v.String(); vm.ValidAudioKey(s) {
 					ids = append(ids, s)
 				}
 			}

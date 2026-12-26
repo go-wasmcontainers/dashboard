@@ -107,6 +107,10 @@ jobs:
         with: { node-version: 22 }
       - name: fill cost under js/wasm
         run: GOOS=js GOARCH=wasm CGO_ENABLED=0 go test -count=1 -v -run 'TestFillBackground' -exec "$(go env GOROOT)/lib/wasm/go_js_wasm_exec" ./ui
+      # From the page's labels to the graph's speaker and mute: only js/wasm
+      # has the page side.
+      - name: sound keys through the page
+        run: GOOS=js GOARCH=wasm CGO_ENABLED=0 go test -count=1 -timeout 2m -v -run 'TestSoundKeysThroughPage' -exec "$(go env GOROOT)/lib/wasm/go_js_wasm_exec" ./ui
       # The site as pages.yml builds it: outside the checkout, and the
       # programs must say they come from this commit, unmodified.
       - name: site build stamps a clean commit
