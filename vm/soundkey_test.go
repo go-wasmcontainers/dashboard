@@ -1,9 +1,13 @@
 package vm
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/go-wasmcontainers/engine/api"
 )
 
 // TestAudioKeyBound: MaxAudioKey is the page's own bound. web/audio.js of
@@ -84,6 +88,35 @@ func TestPaneOwnerIsShownClean(t *testing.T) {
 	for id, want := range map[uint32]string{1: "a\ufffd[2Jb — surface 1", 2: "pid 7 — surface 2", 3: "zzzzzzzzzzzz — surface 3"} {
 		if r, _ := a.Surfaces.Find(id); r.Title != want {
 			t.Errorf("surface %d: title %q, want %q", id, r.Title, want)
+		}
+	}
+}
+
+// TestPaneOwnerIsTheListedContainer: a pane's key is raw, a row's ID cleaned;
+// the pane still takes the name of its own container.
+func TestPaneOwnerIsTheListedContainer(t *testing.T) {
+	long := strings.Repeat("l", 200)
+	changed := "\u200b" + strings.Repeat("c", 64)
+	full := strings.Repeat("f", 64)
+	a := NewApp(nil, nil, func(f func()) { f() })
+	a.Containers.apply([]api.ContainerSummary{
+		{ID: "", Names: []string{"/nameless"}},
+		{ID: full, Names: []string{"/full"}},
+		{ID: long, Names: []string{"/long"}},
+		{ID: changed, Names: []string{"/changed"}},
+	}, time.Now())
+	for i, c := range []struct{ container, want string }{
+		{"", "pid 7"},
+		{full, "full"},
+		{full[:12], "full"},
+		{long, "long"},
+		{changed, "changed"},
+	} {
+		id := uint32(i + 1)
+		a.Surfaces.Open(id, c.container, 7, 10, 10)
+		want := fmt.Sprintf("%s — surface %d", c.want, id)
+		if r, _ := a.Surfaces.Find(id); r.Title != want {
+			t.Errorf("container %q: title %q, want %q", c.container, r.Title, want)
 		}
 	}
 }

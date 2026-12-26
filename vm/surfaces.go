@@ -292,15 +292,26 @@ func (s *Surfaces) IDs() []uint32 {
 // which container it is (and the dashboard knows it), else its ID, else
 // the process.
 func (s *Surfaces) owner(sf *surface) string {
+	// The engine did not say: no row is it, not even one listed with no ID.
+	if sf.container == "" {
+		return fmt.Sprintf("pid %d", sf.pid)
+	}
+	// A row's ID is the engine's cleaned (Containers.apply): the key, given
+	// as it is, is also compared cleaned the same way.
+	listed := Clean(sf.container, 128)
+	for i := 0; i < s.app.Containers.Rows.Len(); i++ {
+		r := s.app.Containers.Rows.At(i)
+		if r.ID == sf.container || ShortID(r.ID) == ShortID(sf.container) {
+			return r.Name
+		}
+		if r.ID == listed {
+			return r.Name
+		}
+	}
 	// The engine's text: cleaned before any of it is shown.
 	shown := Clean(sf.container, 64)
 	if shown == "" {
 		return fmt.Sprintf("pid %d", sf.pid)
-	}
-	for i := 0; i < s.app.Containers.Rows.Len(); i++ {
-		if r := s.app.Containers.Rows.At(i); r.ID == sf.container || ShortID(r.ID) == ShortID(shown) {
-			return r.Name
-		}
 	}
 	return ShortID(shown)
 }
