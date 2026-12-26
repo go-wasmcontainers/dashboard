@@ -93,14 +93,31 @@ func (s *Surfaces) container(id uint32) string {
 	return ""
 }
 
+// change applies a level change to pane id's container. A refusal is said on
+// the app's error line: the pane has nowhere of its own to show it.
+func (s *Surfaces) change(id uint32, f func(container string)) {
+	c := s.container(id)
+	if c == "" {
+		return
+	}
+	f(c)
+	if why := s.app.Sound.Refused.Get(); why != "" {
+		s.app.Error.Set(why)
+	}
+}
+
 // SetVolume sets the volume (0 to 100) of the sound of pane id's container.
-func (s *Surfaces) SetVolume(id uint32, percent int) { s.app.Sound.SetVolume(s.container(id), percent) }
+func (s *Surfaces) SetVolume(id uint32, percent int) {
+	s.change(id, func(c string) { s.app.Sound.SetVolume(c, percent) })
+}
 
 // StepVolume changes the volume by delta (VolumeStep, or its negative).
-func (s *Surfaces) StepVolume(id uint32, delta int) { s.app.Sound.StepVolume(s.container(id), delta) }
+func (s *Surfaces) StepVolume(id uint32, delta int) {
+	s.change(id, func(c string) { s.app.Sound.StepVolume(c, delta) })
+}
 
 // ToggleMute mutes, or unmutes, the sound of pane id's container.
-func (s *Surfaces) ToggleMute(id uint32) { s.app.Sound.ToggleMute(s.container(id)) }
+func (s *Surfaces) ToggleMute(id uint32) { s.change(id, s.app.Sound.ToggleMute) }
 
 // SetAck sets how a frame is acknowledged to the engine ({t:"frame-ack"}).
 func (s *Surfaces) SetAck(ack func(surface uint32, seq uint64)) { s.ack = ack }
@@ -133,7 +150,9 @@ func (s *Surfaces) Open(id uint32, container string, pid uint32, w, h int) {
 	}
 	s.drop(sf)
 	w, h = size(w, h)
-	*sf = surface{container: Clean(container, 64), pid: pid, row: SurfaceRow{ID: id, W: w, H: h}}
+	// The container is the pane's audio key: kept exactly as given, and
+	// cleaned where it is shown (owner).
+	*sf = surface{container: container, pid: pid, row: SurfaceRow{ID: id, W: w, H: h}}
 	s.publish()
 }
 
@@ -273,15 +292,17 @@ func (s *Surfaces) IDs() []uint32 {
 // which container it is (and the dashboard knows it), else its ID, else
 // the process.
 func (s *Surfaces) owner(sf *surface) string {
-	if sf.container == "" {
+	// The engine's text: cleaned before any of it is shown.
+	shown := Clean(sf.container, 64)
+	if shown == "" {
 		return fmt.Sprintf("pid %d", sf.pid)
 	}
 	for i := 0; i < s.app.Containers.Rows.Len(); i++ {
-		if r := s.app.Containers.Rows.At(i); r.ID == sf.container || ShortID(r.ID) == ShortID(sf.container) {
+		if r := s.app.Containers.Rows.At(i); r.ID == sf.container || ShortID(r.ID) == ShortID(shown) {
 			return r.Name
 		}
 	}
-	return ShortID(sf.container)
+	return ShortID(shown)
 }
 
 // publish rewrites the rows from the surfaces.

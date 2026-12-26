@@ -8,7 +8,9 @@ import (
 
 // TestAudioKeyBound: MaxAudioKey is the page's own bound. web/audio.js of
 // go-wasmcontainers/playground (5c0f4c0a831bf36a918fb6f253308dab95c196b3)
-// refuses a container whose length is over 256; change both together.
+// refuses a container whose length is over 256; change both together. The 256
+// here is a constant copied from there, not a comparison with the page: a
+// change in the page alone does not turn this test red.
 func TestAudioKeyBound(t *testing.T) {
 	if MaxAudioKey != 256 {
 		t.Fatalf("MaxAudioKey = %d, the page's cap is 256", MaxAudioKey)
@@ -53,5 +55,66 @@ func TestAudioKeysAreNotShortened(t *testing.T) {
 	s.ToggleMute(a)
 	if _, muted := s.Level(a); !muted || !slices.Equal(sent, []string{a}) || s.Refused.Get() != "" {
 		t.Fatalf("within the bound: muted %v, sent %q, refused %q", muted, sent, s.Refused.Get())
+	}
+}
+
+// TestPaneKeyIsTheContainersKey: a pane's sound is keyed by the container as
+// the engine gave it, so two that share their first 64 characters are two.
+func TestPaneKeyIsTheContainersKey(t *testing.T) {
+	a := NewApp(nil, nil, func(f func()) { f() })
+	var sent []string
+	a.Surfaces.SetAudio(func(c string, _ float64, _ bool) bool { sent = append(sent, c); return true })
+	x, y := strings.Repeat("x", 70)+"a", strings.Repeat("x", 70)+"b"
+	a.Surfaces.Open(1, x, 1, 10, 10)
+	a.Surfaces.Open(2, y, 2, 10, 10)
+	a.Surfaces.ToggleMute(1)
+	r2, _ := a.Surfaces.Find(2)
+	_, m := a.Sound.Level(x)
+	if r2.Muted || !m || !slices.Equal(sent, []string{x}) {
+		t.Errorf("pane 2 muted %v, graph muted %v, page got %q", r2.Muted, m, sent)
+	}
+}
+
+// TestPaneOwnerIsShownClean: the key is kept as given, what is shown is not.
+func TestPaneOwnerIsShownClean(t *testing.T) {
+	a := NewApp(nil, nil, func(f func()) { f() })
+	for id, c := range map[uint32]string{1: "a\x1b[2J\u202eb", 2: "\u202e\u200b", 3: strings.Repeat("z", 1000)} {
+		a.Surfaces.Open(id, c, 7, 10, 10)
+	}
+	for id, want := range map[uint32]string{1: "a\ufffd[2Jb — surface 1", 2: "pid 7 — surface 2", 3: "zzzzzzzzzzzz — surface 3"} {
+		if r, _ := a.Surfaces.Find(id); r.Title != want {
+			t.Errorf("surface %d: title %q, want %q", id, r.Title, want)
+		}
+	}
+}
+
+// TestPaneSoundRefusalIsShown: a level a pane could not set is said, and only
+// then; a pane with no container says nothing of another's refusal.
+func TestPaneSoundRefusalIsShown(t *testing.T) {
+	a := NewApp(nil, nil, func(f func()) { f() })
+	take := true
+	a.Surfaces.SetAudio(func(string, float64, bool) bool { return take })
+	a.Surfaces.Open(1, "c1", 1, 10, 10)
+	a.Surfaces.Open(2, "", 2, 10, 10)
+	a.Surfaces.ToggleMute(1)
+	if e := a.Error.Get(); e != "" {
+		t.Fatalf("taken: error %q", e)
+	}
+	take = false
+	for name, press := range map[string]func(id uint32){
+		"mute":   a.Surfaces.ToggleMute,
+		"step":   func(id uint32) { a.Surfaces.StepVolume(id, -VolumeStep) },
+		"volume": func(id uint32) { a.Surfaces.SetVolume(id, 10) },
+	} {
+		a.Error.Set("")
+		press(1)
+		if e := a.Error.Get(); !strings.HasPrefix(e, "sound: the page refused") {
+			t.Errorf("%s: error %q", name, e)
+		}
+		a.Error.Set("")
+		press(2)
+		if e := a.Error.Get(); e != "" {
+			t.Errorf("%s on a pane with no container: error %q", name, e)
+		}
 	}
 }

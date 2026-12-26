@@ -71,7 +71,11 @@ func TestSoundKeysThroughPage(t *testing.T) {
 	worker := g.Get("Object").New()
 	nothing := js.FuncOf(func(js.Value, []js.Value) any { return nil })
 	worker.Set("postMessage", nothing)
-	worker.Set("addEventListener", nothing)
+	var message js.Value // the engine worker's listener
+	worker.Set("addEventListener", js.FuncOf(func(_ js.Value, a []js.Value) any {
+		message = a[1]
+		return nil
+	}))
 
 	q := mvvm.NewQueue(nil)
 	app := vm.NewApp(listed{ids: ids}, nil, q.Post)
@@ -114,6 +118,22 @@ func TestSoundKeysThroughPage(t *testing.T) {
 			t.Errorf("container %d: muted %v, speaker on %v, page got %d calls", i, muted, on, len(sent))
 		case i >= taken && (muted || len(sent) != 0 || app.Sound.Refused.Get() == ""):
 			t.Errorf("container %d over the bound: muted %v, page got %d calls, refused %q", i, muted, len(sent), app.Sound.Refused.Get())
+		}
+	}
+
+	// A surface pane of each, opened as the engine worker posts it: it shows
+	// the level the graph set, and its Mute reaches the page with the same key.
+	for i, id := range ids[:taken] {
+		surface := uint32(i + 1)
+		message.Invoke(js.ValueOf(map[string]any{"data": map[string]any{
+			"t": "surface", "op": "open", "surface": surface, "container": id, "pid": 1, "width": 10, "height": 10}}))
+		q.Drain()
+		before, ok := app.Surfaces.Find(surface)
+		sent = nil
+		app.Surfaces.ToggleMute(surface)
+		after, _ := app.Surfaces.Find(surface)
+		if _, muted := app.Sound.Level(id); !ok || !before.Muted || after.Muted || muted || !slices.Equal(sent, []string{id}) {
+			t.Errorf("pane %d: muted %v then %v, graph %v, page got %d calls", i, before.Muted, after.Muted, muted, len(sent))
 		}
 	}
 }
