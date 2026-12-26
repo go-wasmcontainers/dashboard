@@ -42,7 +42,7 @@ type firstString struct {
 
 func (f *firstString) read(v []byte) {
 	if !f.found && v[0] == '"' {
-		f.found = json.Unmarshal(v, &f.s) == nil
+		f.s, f.found = decoded[string](v)
 	}
 }
 
@@ -100,10 +100,7 @@ func (f *egressFold) counters(name string, v []byte) {
 	if name != "lastdenied" || f.denied.found || v[0] != '{' {
 		return
 	}
-	var d lastDenial
-	if json.Unmarshal(v, &d) == nil {
-		f.denied.found, f.denied.lastDenial = true, d
-	}
+	f.denied.lastDenial, f.denied.found = decoded[lastDenial](v)
 }
 
 // allowList keeps the first Allowlist that is an array whose every element

@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -215,8 +216,12 @@ const maxAllowShown = 16
 // Egress object yields the zero Egress ("no egress reported"). Every string is
 // cleaned for display.
 func ParseEgress(raw []byte) Egress {
+	if len(raw) == 0 || len(raw) > maxEgressJSON {
+		return Egress{}
+	}
 	// The walk below reads a document that is JSON as a whole, and only that.
-	if len(raw) == 0 || len(raw) > maxEgressJSON || !json.Valid(raw) {
+	top, ok := jsonObject(raw)
+	if !ok || !json.Valid(raw) {
 		return Egress{}
 	}
 	// Keys match without regard to case, and a key given twice does not hide the
@@ -225,7 +230,7 @@ func ParseEgress(raw []byte) Egress {
 	// is dropped, the others are kept. A document that is no object, or has no
 	// Egress object, leaves every field absent: the zero Egress.
 	var f egressFold
-	eachMember(raw[skipSpace(raw, 0):], func(name string, v []byte) {
+	eachMember(top, func(name string, v []byte) {
 		if name == "egress" {
 			eachMember(v, f.egress)
 		}
@@ -238,6 +243,27 @@ func ParseEgress(raw []byte) Egress {
 		in.allow = append(in.allow, fmt.Sprintf("%s:%d", Clean(a.Host, 64), a.Port))
 	}
 	return in.build()
+}
+
+// jsonObject is raw from its opening brace; ok is false when raw does not start
+// as an object. Only the first token is read.
+func jsonObject(raw []byte) ([]byte, bool) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, false
+	}
+	return raw[skipSpace(raw, 0):], true
+}
+
+// decoded is the candidate r read as a T; one that does not decode gives the
+// zero T, nothing of it kept.
+func decoded[T any](r []byte) (T, bool) {
+	var v T
+	if json.Unmarshal(r, &v) == nil {
+		return v, true
+	}
+	var zero T
+	return zero, false
 }
 
 // EgressOf is the Egress of a network the engine described with a typed
