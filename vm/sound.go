@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/go-widgets/mvvm"
 )
@@ -47,6 +49,32 @@ func newSound() *Sound {
 // MaxSoundKeys bounds the levels kept (one per distinct container named). It is
 // the page's own bound (web/audio.js keeps 256 preferences), so the two agree.
 const MaxSoundKeys = 256
+
+// MaxAudioKey bounds an audio key, in UTF-16 code units (a JavaScript string's
+// length): the page's own bound (web/audio.js refuses a longer container). A
+// key is an identity: one over the bound is refused, never shortened.
+const MaxAudioKey = 256
+
+// ValidAudioKey reports whether key can name a container's sound: not empty, at
+// most MaxAudioKey UTF-16 code units, and text that survived the trip from the
+// page unchanged (a lone surrogate or invalid UTF-8 arrives as U+FFFD, which
+// would make two keys one).
+func ValidAudioKey(key string) bool {
+	if key == "" || !utf8.ValidString(key) {
+		return false
+	}
+	units := 0
+	for _, r := range key {
+		if r == utf8.RuneError {
+			return false
+		}
+		units += utf16.RuneLen(r)
+		if units > MaxAudioKey {
+			return false
+		}
+	}
+	return true
+}
 
 // SetAudio sets how a container's level reaches the page's audio graph. f
 // reports whether the page took the level; false is a refusal the dashboard
@@ -111,6 +139,9 @@ func (s *Sound) update(container string, f func(level) level, notify bool) bool 
 // apply is update without the report: it returns why the level did not take
 // ("" when it did).
 func (s *Sound) apply(container string, f func(level) level) string {
+	if !ValidAudioKey(container) {
+		return "sound: not a container the page can name: " + Clean(container, 12)
+	}
 	v, m := s.Level(container)
 	_, known := s.levels[container]
 	l := f(level{v, m})
@@ -202,11 +233,12 @@ func (s *Sound) SetAllMuted(muted bool) {
 
 // SetActive says which containers have a sound stream now (the page reports
 // the labels of its open streams). The graph shows a speaker for these only.
+// Keys are kept exactly as given; one that is not a ValidAudioKey is dropped.
 func (s *Sound) SetActive(containers []string) {
 	next := make(map[string]bool, len(containers))
 	for _, c := range containers {
-		if len(next) < MaxSoundKeys {
-			next[Clean(c, 64)] = true
+		if len(next) < MaxSoundKeys && ValidAudioKey(c) {
+			next[c] = true
 		}
 	}
 	if len(next) == len(s.active) {

@@ -44,9 +44,8 @@ func TestReview35ParseEgressWorstCases(t *testing.T) {
 		b.WriteString(`}}`)
 		return []byte(b.String())
 	}
-	// Unique keys that are never read, at each level a filter guards: the
-	// top, Egress.Gateway and Egress.Counters (wantTop, wantGateway,
-	// wantCounters). Without its filter each of these keeps every value.
+	// Unique keys that are never read, at each level that is scanned: the top,
+	// Egress.Gateway and Egress.Counters.
 	uniqIn := func(prefix, suffix string) []byte {
 		var b strings.Builder
 		b.WriteString(prefix)
@@ -65,32 +64,43 @@ func TestReview35ParseEgressWorstCases(t *testing.T) {
 		"dup gateway scalars":     fill(`{"Egress":{"x":1`, `,"Gateway":1`, `}}`),
 		"dup logs strings":        fill(`{"Egress":{"Gateway":{"x":1`, `,"Logs":""`, `}}}`),
 		"dup allowlist bad":       fill(`{"Egress":{"x":1`, `,"Allowlist":[{},1]`, `}}`),
+		// A list that fails late: what was gathered before must cost nothing.
+		"dup allowlist bad late":  fill(`{"Egress":{"x":1`, `,"Allowlist":[{},{},{},{},{},{},{},{},{},{"Host":1}]`, `}}`),
 		"huge allowlist":          fill(`{"Egress":{"Allowlist":[{}`, `,{}`, `]}}`),
+		"huge allowlist, members": fill(`{"Egress":{"Allowlist":[{}`, `,{"a":1}`, `]}}`),
+		"dup policy strings":      fill(`{"Egress":{"x":1`, `,"Policy":""`, `}}`),
+		"dup denials bad":         fill(`{"Egress":{"Counters":{"x":1`, `,"LastDenied":{"Host":1}`, `}}}`),
+		"dup escaped keys":        fill(`{"Egress":{"x":1`, `,"\u006b":1`, `}}`),
 		"unique keys":             uniq(),
 		"deep nesting":            []byte(`{"Egress":` + strings.Repeat("[", 500000) + strings.Repeat("]", 500000) + `}`),
 		"deep nesting objects":    []byte(`{"Egress":` + strings.Repeat(`{"Gateway":`, 80000) + `1` + strings.Repeat("}", 80000) + `}`),
 		"huge strings":            []byte(`{"Egress":{"Policy":"gateway","Reason":"` + strings.Repeat("A", 500000) + `","Gateway":{"Kind":"relay","Operator":"` + strings.Repeat("́", 200000) + `"}}}`),
 	}
 	// Each case has its own allocation bound, as a multiple of the document,
-	// set above BOTH measurements (2026-12-15, TotalAlloc, one core / under
+	// set above BOTH measurements (2026-12-26, TotalAlloc, one core / under
 	// -race, which allocates more and counts other goroutines) with a margin of
-	// about 1.4x on the larger. A case that measures 5x must not be allowed
-	// 100x, or reverting jsonFieldsOf (unique keys: 37x) would pass. A repeated
-	// key keeps every value by design, which is why those sit near 60-70x.
+	// about 1.4x on the larger, and never under 2x. A case that measures
+	// nothing must not be allowed 60x, or going back to one copy per candidate
+	// (48x to 73x, issue 37) would pass.
 	ratios := map[string]int{
-		"unique keys at the top":  14,  // 2x / 10x; wantTop = nil: 19x
-		"unique keys in gateway":  24,  // 8x / 16x; wantGateway = nil: 40x
-		"unique keys in counters": 24,  // 8x / 16x; wantCounters = nil: 40x
-		"dup egress scalars":      100, // measured 63x / 73x under -race
-		"dup egress objects":      100, // 60x / 71x
-		"dup gateway scalars":     100, // 61x / 70x
-		"dup logs strings":        100, // 48x / 68x
-		"dup allowlist bad":       60,  // 31x / 42x
-		"huge allowlist":          65,  // 45x / 45x
-		"unique keys":             20,  // 5x / 13x
-		"deep nesting":            5,   // 0x / 0x
-		"deep nesting objects":    5,   // 2x / 2x
-		"huge strings":            15,  // 10x / 10x
+		"unique keys at the top":  2,  // 0x / 0x
+		"unique keys in gateway":  2,  // 0x / 0x
+		"unique keys in counters": 2,  // 0x / 0x
+		"dup egress scalars":      2,  // 0x / 0x
+		"dup egress objects":      2,  // 0x / 0x
+		"dup gateway scalars":     2,  // 0x / 0x
+		"dup logs strings":        2,  // 0x / 0x
+		"dup policy strings":      2,  // 0x / 0x
+		"dup escaped keys":        2,  // 0x / 0x
+		"dup allowlist bad":       5,  // 1x / 3x
+		"dup denials bad":         21, // 11x / 15x: one error of encoding/json each
+		"dup allowlist bad late":  10, // 5x / 7x: one error of encoding/json each (19x with a slice)
+		"huge allowlist":          2,  // 0x / 0x
+		"huge allowlist, members": 16, // 0x / 11x
+		"unique keys":             2,  // 0x / 0x
+		"deep nesting":            2,  // 0x / 0x
+		"deep nesting objects":    2,  // 1x / 1x
+		"huge strings":            5,  // 3x / 3x
 	}
 	for name, doc := range cases {
 		ratio, ok := ratios[name]

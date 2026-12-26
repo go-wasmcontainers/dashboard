@@ -219,144 +219,48 @@ func ParseEgress(raw []byte) Egress {
 	if len(raw) == 0 || len(raw) > maxEgressJSON {
 		return Egress{}
 	}
-	top, ok := jsonFieldsOf(raw, wantTop)
+	// The walk below reads a document that is JSON as a whole, and only that.
+	top, ok := jsonObject(raw)
 	if !ok || !json.Valid(raw) {
 		return Egress{}
 	}
 	// Keys match without regard to case, and a key given twice does not hide the
-	// one that decodes. Each field is decoded on its own: one of the wrong type
-	// is dropped, the others are kept.
-	f := mergedObjects(top["egress"], wantEgress) // none: every field below is absent, the zero Egress
-	policy, _ := first[string](f["policy"])
-	reason, _ := first[string](f["reason"])
-	allowlist, _ := first[[]struct {
-		Host string `json:"Host"`
-		Port int    `json:"Port"`
-	}](f["allowlist"])
-	counters := mergedObjects(f["counters"], wantCounters)
-	d, _ := first[*struct {
-		Host   string `json:"Host"`
-		Reason string `json:"Reason"`
-	}](counters["lastdenied"])
-	in := egressFields{policy: policy, reason: reason, allowed: len(allowlist)}
-	g := mergedObjects(f["gateway"], wantGateway) // none: every field below is absent
-	in.gwKind, _ = first[string](g["kind"])
-	in.gwOperator, _ = first[string](g["operator"])
-	in.gwState, _ = first[string](g["state"])
-	// Logs on its own: a Logs that is not a bool is not a statement. Of several
-	// statements any readable true wins (RFC 8259 section 4: the behaviour of
-	// repeated names is unpredictable, so none may reassure).
-	in.logs, in.logsKnown = anyTrue(g["logs"])
-	if d != nil {
-		in.hasDenied, in.deniedHost, in.deniedReason = true, d.Host, d.Reason
-	}
-	for i, a := range allowlist {
-		if i >= maxAllowShown {
-			break
+	// one that decodes: every candidate is read, in document order, objects of
+	// one name merged. Each field is decoded on its own: one of the wrong type
+	// is dropped, the others are kept. A document that is no object, or has no
+	// Egress object, leaves every field absent: the zero Egress.
+	var f egressFold
+	eachMember(top, func(name string, v []byte) {
+		if name == "egress" {
+			eachMember(v, f.egress)
 		}
+	})
+	in := egressFields{policy: f.policy.s, reason: f.reason.s, allowed: f.allow.n,
+		gwKind: f.kind.s, gwOperator: f.operator.s, gwState: f.state.s,
+		hasDenied: f.denied.found, deniedHost: f.denied.Host, deniedReason: f.denied.Reason,
+		logs: f.logsTrue, logsKnown: f.logsKnown()}
+	for _, a := range f.allow.shown[:min(f.allow.n, maxAllowShown)] {
 		in.allow = append(in.allow, fmt.Sprintf("%s:%d", Clean(a.Host, 64), a.Port))
 	}
 	return in.build()
 }
 
-// jsonFields splits a JSON object into its members by lower-cased key, in
-// document order, so a key repeated or spelled in another case keeps every
-// value. ok is false when raw is not an object. A document that breaks off
-// keeps what was read before.
-func jsonFields(raw []byte) (map[string][]json.RawMessage, bool) {
-	return jsonFieldsOf(raw, nil)
-}
-
-// jsonFieldsOf is jsonFields keeping only the members whose lower-cased key is
-// in want (all of them when want is nil). A member nobody reads is skipped
-// without keeping a copy of its value, so a document full of unread keys costs
-// its decoding and no more.
-func jsonFieldsOf(raw []byte, want map[string]bool) (map[string][]json.RawMessage, bool) {
+// jsonObject is raw from its opening brace; ok is false when raw does not start
+// as an object. Only the first token is read.
+func jsonObject(raw []byte) ([]byte, bool) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
 		return nil, false
 	}
-	out := map[string][]json.RawMessage{}
-	for dec.More() {
-		// A token that is no key is an error, and the Decode below then fails
-		// with it: the loop ends there.
-		k, _ := dec.Token()
-		key, _ := k.(string)
-		key = strings.ToLower(key)
-		if want != nil && !want[key] {
-			var skip discard
-			if dec.Decode(&skip) != nil {
-				break
-			}
-			continue
-		}
-		var v json.RawMessage
-		if dec.Decode(&v) != nil {
-			break
-		}
-		out[key] = append(out[key], v)
-	}
-	return out, true
+	return raw[skipSpace(raw, 0):], true
 }
 
-// discard accepts any JSON value and keeps nothing.
-type discard struct{}
-
-func (*discard) UnmarshalJSON([]byte) error { return nil }
-
-// The members ParseEgress reads, per object.
-var (
-	wantTop      = map[string]bool{"egress": true}
-	wantEgress   = map[string]bool{"policy": true, "reason": true, "allowlist": true, "counters": true, "gateway": true}
-	wantCounters = map[string]bool{"lastdenied": true}
-	wantGateway  = map[string]bool{"kind": true, "operator": true, "state": true, "logs": true}
-)
-
-// mergedObjects is the fields of every candidate that is an object, the
-// candidates of one key kept in document order across all of them: an empty
-// object given first does not hide a later one. A candidate that is not an
-// object adds nothing (jsonFields gives it no fields).
-func mergedObjects(c []json.RawMessage, want map[string]bool) map[string][]json.RawMessage {
-	out := map[string][]json.RawMessage{}
-	for _, r := range c {
-		f, _ := jsonFieldsOf(r, want)
-		for k, v := range f {
-			out[k] = append(out[k], v...)
-		}
-	}
-	return out
-}
-
-// anyTrue reads the candidates of a Logs: true (and known) when any is a true
-// bool; otherwise known only when every non-null candidate is a bool, so a
-// false beside a value that cannot be read ("true", 1) is no statement.
-func anyTrue(c []json.RawMessage) (isTrue, known bool) {
-	readable, unreadable := false, false
-	for _, r := range c {
-		if string(bytes.TrimSpace(r)) == "null" {
-			continue
-		}
-		var b bool
-		if json.Unmarshal(r, &b) != nil {
-			unreadable = true
-			continue
-		}
-		readable = true
-		isTrue = isTrue || b
-	}
-	return isTrue, isTrue || (readable && !unreadable)
-}
-
-// first decodes the first of the candidates that is a T and not null.
-func first[T any](c []json.RawMessage) (T, bool) {
-	for _, r := range c {
-		if string(bytes.TrimSpace(r)) == "null" {
-			continue
-		}
-		var v T
-		if json.Unmarshal(r, &v) == nil {
-			return v, true
-		}
+// decoded is the candidate r read as a T; one that does not decode gives the
+// zero T, nothing of it kept.
+func decoded[T any](r []byte) (T, bool) {
+	var v T
+	if json.Unmarshal(r, &v) == nil {
+		return v, true
 	}
 	var zero T
 	return zero, false
@@ -424,8 +328,11 @@ func (in egressFields) build() Egress {
 	e.Operator = RelayText(in.gwOperator, maxRelayText)
 	if in.hasDenied {
 		e.DeniedHost, e.DeniedReason = RelayText(in.deniedHost, maxRelayText), RelayText(in.deniedReason, maxRelayText)
-		if e.DeniedHost == "" {
-			e.DeniedReason = "" // a denial with no visible host says nothing
+		// A relay sends an empty host for a name it does not repeat (one not on
+		// the allowlist): that denial keeps its reason. A host that was given but
+		// has nothing visible to show says nothing.
+		if e.DeniedHost == "" && in.deniedHost != "" {
+			e.DeniedReason = ""
 		}
 	}
 	return e
@@ -648,12 +555,8 @@ func BuildGraph(in TopoInput) Graph {
 			addEdge(TopoEdge{ID: "a:" + nw.Name + ":" + x.sum.ID, From: x.node.ID, To: hub.ID, Label: Clean(nw.Containers[id].IPv4Address, 64)})
 		}
 		eg := in.Egress[nw.Name]
-		if eg.DeniedHost != "" {
-			d := "last denied (unverified text) " + quoteASCII(eg.DeniedHost)
-			if eg.DeniedReason != "" {
-				d += " reason " + quoteASCII(eg.DeniedReason)
-			}
-			g.Nodes[hubAt].Badges = []string{d}
+		if d, ok := deniedText(eg); ok {
+			g.Nodes[hubAt].Badges = []string{"last denied (unverified text) " + d}
 		}
 		edge := egressEdge(nw, eg)
 		g.Nodes[hubAt].Detail = networkDetail(nw, eg, members, edge.Label)
@@ -766,14 +669,27 @@ func networkDetail(nw engine.Network, e Egress, members int, egress string) []st
 	if e.Allowed > len(e.AllowList) {
 		out = append(out, fmt.Sprintf("Allowed +%d more", e.Allowed-len(e.AllowList)))
 	}
-	if e.DeniedHost != "" {
-		d := "Last denied (unverified text sent by the relay, not a checked host name) " + quoteASCII(e.DeniedHost)
-		if e.DeniedReason != "" {
-			d += " reason " + quoteASCII(e.DeniedReason)
-		}
-		out = append(out, d)
+	if d, ok := deniedText(e); ok {
+		out = append(out, "Last denied (unverified text sent by the relay, not a checked host name) "+d)
 	}
 	return out
+}
+
+// deniedText is the last denial as shown: the host, escaped, or "unnamed host"
+// (unquoted, so no host of that name can pass for it) when the relay gave only a
+// reason, then the reason. ok is false when there is neither.
+func deniedText(e Egress) (string, bool) {
+	if e.DeniedHost == "" && e.DeniedReason == "" {
+		return "", false
+	}
+	d := "unnamed host"
+	if e.DeniedHost != "" {
+		d = quoteASCII(e.DeniedHost)
+	}
+	if e.DeniedReason != "" {
+		d += " reason " + quoteASCII(e.DeniedReason)
+	}
+	return d, true
 }
 
 // DetailLines are the detail pane's lines for a selection ("node:<id>",

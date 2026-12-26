@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"Egress\":{\"Policy\":1,\"policy\":\"gateway\",\"POLICY\":\"none\",\"Gateway\":{\"Logs\":false,\"logs\":\"x\",\"LOGS\":true},\"gateway\":7,\"Allowlist\":[{\"Host\":\"a\"},1],\"allowlist\":[{\"host\":\"b\",\"Port\":80},null]}}")

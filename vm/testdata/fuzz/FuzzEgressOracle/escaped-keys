@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"\\u0045gress\":{\"\\u0050olicy\":\"gateway\",\"Gateway\":{\"\\u212Aind\":\"relay\",\"\\ud83d\\ude00\":1,\"\\udc00\":2}}}")
