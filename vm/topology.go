@@ -424,8 +424,11 @@ func (in egressFields) build() Egress {
 	e.Operator = RelayText(in.gwOperator, maxRelayText)
 	if in.hasDenied {
 		e.DeniedHost, e.DeniedReason = RelayText(in.deniedHost, maxRelayText), RelayText(in.deniedReason, maxRelayText)
-		if e.DeniedHost == "" {
-			e.DeniedReason = "" // a denial with no visible host says nothing
+		// A relay sends an empty host for a name it does not repeat (one not on
+		// the allowlist): that denial keeps its reason. A host that was given but
+		// has nothing visible to show says nothing.
+		if e.DeniedHost == "" && in.deniedHost != "" {
+			e.DeniedReason = ""
 		}
 	}
 	return e
@@ -648,12 +651,8 @@ func BuildGraph(in TopoInput) Graph {
 			addEdge(TopoEdge{ID: "a:" + nw.Name + ":" + x.sum.ID, From: x.node.ID, To: hub.ID, Label: Clean(nw.Containers[id].IPv4Address, 64)})
 		}
 		eg := in.Egress[nw.Name]
-		if eg.DeniedHost != "" {
-			d := "last denied (unverified text) " + quoteASCII(eg.DeniedHost)
-			if eg.DeniedReason != "" {
-				d += " reason " + quoteASCII(eg.DeniedReason)
-			}
-			g.Nodes[hubAt].Badges = []string{d}
+		if d, ok := deniedText(eg); ok {
+			g.Nodes[hubAt].Badges = []string{"last denied (unverified text) " + d}
 		}
 		edge := egressEdge(nw, eg)
 		g.Nodes[hubAt].Detail = networkDetail(nw, eg, members, edge.Label)
@@ -766,14 +765,27 @@ func networkDetail(nw engine.Network, e Egress, members int, egress string) []st
 	if e.Allowed > len(e.AllowList) {
 		out = append(out, fmt.Sprintf("Allowed +%d more", e.Allowed-len(e.AllowList)))
 	}
-	if e.DeniedHost != "" {
-		d := "Last denied (unverified text sent by the relay, not a checked host name) " + quoteASCII(e.DeniedHost)
-		if e.DeniedReason != "" {
-			d += " reason " + quoteASCII(e.DeniedReason)
-		}
-		out = append(out, d)
+	if d, ok := deniedText(e); ok {
+		out = append(out, "Last denied (unverified text sent by the relay, not a checked host name) "+d)
 	}
 	return out
+}
+
+// deniedText is the last denial as shown: the host, escaped, or "unnamed host"
+// (unquoted, so no host of that name can pass for it) when the relay gave only a
+// reason, then the reason. ok is false when there is neither.
+func deniedText(e Egress) (string, bool) {
+	if e.DeniedHost == "" && e.DeniedReason == "" {
+		return "", false
+	}
+	d := "unnamed host"
+	if e.DeniedHost != "" {
+		d = quoteASCII(e.DeniedHost)
+	}
+	if e.DeniedReason != "" {
+		d += " reason " + quoteASCII(e.DeniedReason)
+	}
+	return d, true
 }
 
 // DetailLines are the detail pane's lines for a selection ("node:<id>",
