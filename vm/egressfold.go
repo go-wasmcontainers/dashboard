@@ -20,7 +20,7 @@ type egressFold struct {
 	allow struct {
 		found bool
 		n     int
-		shown []allowEntry
+		shown [maxAllowShown]allowEntry // the first n of them, up to all
 	}
 }
 
@@ -111,7 +111,8 @@ func (f *egressFold) allowList(v []byte) {
 		return
 	}
 	n := 0
-	var shown []allowEntry
+	// An array, not a slice: a list that fails late costs nothing gathered.
+	var shown [maxAllowShown]allowEntry
 	var a allowEntry // one for all, so that a long list does not allocate each
 	for i := skipSpace(v, 1); v[i] != ']'; n++ {
 		end := valueEnd(v, i)
@@ -122,7 +123,7 @@ func (f *egressFold) allowList(v []byte) {
 			return
 		}
 		if n < maxAllowShown {
-			shown = append(shown, a)
+			shown[n] = a
 		}
 		i = skipComma(v, end)
 	}

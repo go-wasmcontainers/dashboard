@@ -64,6 +64,8 @@ func TestReview35ParseEgressWorstCases(t *testing.T) {
 		"dup gateway scalars":     fill(`{"Egress":{"x":1`, `,"Gateway":1`, `}}`),
 		"dup logs strings":        fill(`{"Egress":{"Gateway":{"x":1`, `,"Logs":""`, `}}}`),
 		"dup allowlist bad":       fill(`{"Egress":{"x":1`, `,"Allowlist":[{},1]`, `}}`),
+		// A list that fails late: what was gathered before must cost nothing.
+		"dup allowlist bad late":  fill(`{"Egress":{"x":1`, `,"Allowlist":[{},{},{},{},{},{},{},{},{},{"Host":1}]`, `}}`),
 		"huge allowlist":          fill(`{"Egress":{"Allowlist":[{}`, `,{}`, `]}}`),
 		"huge allowlist, members": fill(`{"Egress":{"Allowlist":[{}`, `,{"a":1}`, `]}}`),
 		"dup policy strings":      fill(`{"Egress":{"x":1`, `,"Policy":""`, `}}`),
@@ -92,6 +94,7 @@ func TestReview35ParseEgressWorstCases(t *testing.T) {
 		"dup escaped keys":        2,  // 0x / 0x
 		"dup allowlist bad":       5,  // 1x / 3x
 		"dup denials bad":         21, // 11x / 15x: one error of encoding/json each
+		"dup allowlist bad late":  10, // 5x / 7x: one error of encoding/json each (19x with a slice)
 		"huge allowlist":          2,  // 0x / 0x
 		"huge allowlist, members": 16, // 0x / 11x
 		"unique keys":             2,  // 0x / 0x

@@ -1,6 +1,9 @@
 package vm
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestMemberNameRefuses(t *testing.T) {
 	for _, q := range []string{
@@ -40,9 +43,42 @@ func TestValueEnd(t *testing.T) {
 	}
 }
 
+// eachMember hands out every known member, value whole, in document order.
+func TestEachMember(t *testing.T) {
+	var got []string
+	eachMember([]byte(`{ "Policy" : "a\"}b" , "x":[1,{}] , "Gateway":{"Kind":"k"} , "State":1 }`), func(name string, v []byte) {
+		got = append(got, name+"="+string(v))
+	})
+	want := `policy="a\"}b"|gateway={"Kind":"k"}|state=1`
+	if s := strings.Join(got, "|"); s != want {
+		t.Errorf("members %s, want %s", s, want)
+	}
+}
+
+// skipComma stops at the next value or at the closing bracket, stringEnd after
+// the closing quote, not at an escaped one.
+func TestWalkSteps(t *testing.T) {
+	for _, c := range []struct {
+		step      func([]byte, int) int
+		name, in  string
+		from, end int
+	}{
+		{skipComma, "skipComma", ` , 1]`, 0, 3},
+		{skipComma, "skipComma", ` ]`, 0, 1},
+		{stringEnd, "stringEnd", `"a\"b"x`, 0, 6},
+		{stringEnd, "stringEnd", `"\\"x`, 0, 4},
+		{valueEnd, "valueEnd", `{"a":"}"},`, 0, 9},
+	} {
+		if got := c.step([]byte(c.in), c.from); got != c.end {
+			t.Errorf("%s(%q, %d) = %d, want %d", c.name, c.in, c.from, got, c.end)
+		}
+	}
+}
+
 func TestWalkRefusesTheWrongKind(t *testing.T) {
-	for _, v := range []string{`[{"egress":1}]`, `"egress"`, `1`} {
-		eachMember([]byte(v), func(name string, _ []byte) { t.Errorf("%s: member %q of a non-object", v, name) })
+	// Fatalf: reading an array as an object goes on to run off its end.
+	for _, v := range []string{`["egress",1]`, `[{"egress":1}]`, `"egress"`, `1`} {
+		eachMember([]byte(v), func(name string, _ []byte) { t.Fatalf("%s: member %q of a non-object", v, name) })
 	}
 	var f egressFold
 	f.allowList([]byte(`{}`))

@@ -239,7 +239,7 @@ func ParseEgress(raw []byte) Egress {
 		gwKind: f.kind.s, gwOperator: f.operator.s, gwState: f.state.s,
 		hasDenied: f.denied.found, deniedHost: f.denied.Host, deniedReason: f.denied.Reason,
 		logs: f.logsTrue, logsKnown: f.logsKnown()}
-	for _, a := range f.allow.shown {
+	for _, a := range f.allow.shown[:min(f.allow.n, maxAllowShown)] {
 		in.allow = append(in.allow, fmt.Sprintf("%s:%d", Clean(a.Host, 64), a.Port))
 	}
 	return in.build()
