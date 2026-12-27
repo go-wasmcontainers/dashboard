@@ -189,3 +189,16 @@ func TestPaneOwnerAllocations(t *testing.T) {
 		}
 	}
 }
+
+// TestPaneOwnerExactID: the row whose ID is the key, byte for byte, is the
+// pane's, whatever cleaning the key would make of it. apply cleans every ID, so
+// the row is set here directly.
+func TestPaneOwnerExactID(t *testing.T) {
+	a := NewApp(nil, nil, func(f func()) { f() })
+	key := strings.Repeat("a", containerIDLen) + "\u200b"
+	a.Containers.all = []ContainerRow{{ID: key, Name: "exact"}}
+	a.Surfaces.Open(1, key, 7, 10, 10)
+	if r, _ := a.Surfaces.Find(1); r.Title != "exact — surface 1" {
+		t.Errorf("title %q", r.Title)
+	}
+}

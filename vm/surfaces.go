@@ -335,29 +335,32 @@ func (s *Surfaces) owner(sf *surface) string {
 	// A row's ID is the engine's cleaned (Containers.apply): the key, given
 	// as it is, is also compared cleaned the same way.
 	listed := Clean(sf.container, 128)
-	// A key as long as a container ID names that container or none: only a
-	// shorter one is looked up by its short ID.
-	short := len(strings.TrimPrefix(listed, "sha256:")) < containerIDLen
-	// The first row sharing the short ID, kept until no row is the key: an
-	// earlier one must not take the name from a full or cleaned match.
-	name, found := "", false
-	// Every row, the ones the search box hides too.
+	// Every row is looked at, the ones the search box hides too. The row that
+	// is the key comes first: an earlier one that only shares the short ID must
+	// not take the name.
 	for _, r := range s.app.Containers.all {
 		// A row with nothing to show for an ID names no pane.
 		if ShortID(r.ID) == "" {
 			continue
 		}
-		if r.ID == sf.container || ShortID(r.ID) == ShortID(sf.container) {
-			if short && !found {
-				name, found = r.Name, true
-			}
+		if r.ID == sf.container {
+			return r.Name
 		}
 		if r.ID == listed {
 			return r.Name
 		}
 	}
-	if found {
-		return name
+	// A key as long as a container ID names that container or none: only a
+	// shorter one is looked up by its short ID.
+	if len(strings.TrimPrefix(listed, "sha256:")) < containerIDLen {
+		for _, r := range s.app.Containers.all {
+			if ShortID(r.ID) == "" {
+				continue
+			}
+			if r.ID == sf.container || ShortID(r.ID) == ShortID(sf.container) {
+				return r.Name
+			}
+		}
 	}
 	// The engine's text: cleaned before any of it is shown.
 	shown := Clean(sf.container, 64)
