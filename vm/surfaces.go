@@ -320,6 +320,27 @@ func (s *Surfaces) IDs() []uint32 {
 	return ids
 }
 
+// exactOwner is the name of the row whose ID is the surface's key, and whether
+// there is one. Every row is looked at, the ones the search box hides too.
+func (s *Surfaces) exactOwner(sf *surface) (name string, found bool) {
+	// A row's ID is the engine's cleaned (Containers.apply): the key, given
+	// as it is, is also compared cleaned the same way.
+	listed := Clean(sf.container, 128)
+	for _, r := range s.app.Containers.all {
+		// A row with nothing to show for an ID names no pane.
+		if ShortID(r.ID) == "" {
+			continue
+		}
+		if r.ID == sf.container {
+			return r.Name, true
+		}
+		if r.ID == listed {
+			return r.Name, true
+		}
+	}
+	return "", false
+}
+
 // owner names the container of a surface: its name when the engine says
 // which container it is (and the dashboard knows it), else its ID, else
 // the process.
@@ -332,27 +353,15 @@ func (s *Surfaces) owner(sf *surface) string {
 	if sf.container == "" {
 		return fmt.Sprintf("pid %d", sf.pid)
 	}
-	// A row's ID is the engine's cleaned (Containers.apply): the key, given
-	// as it is, is also compared cleaned the same way.
-	listed := Clean(sf.container, 128)
-	// Every row is looked at, the ones the search box hides too. The row that
-	// is the key comes first: an earlier one that only shares the short ID must
-	// not take the name.
-	for _, r := range s.app.Containers.all {
-		// A row with nothing to show for an ID names no pane.
-		if ShortID(r.ID) == "" {
-			continue
-		}
-		if r.ID == sf.container {
-			return r.Name
-		}
-		if r.ID == listed {
-			return r.Name
-		}
+	// The row that is the key comes first: an earlier one that only shares the
+	// short ID must not take the name.
+	name, found := s.exactOwner(sf)
+	if found {
+		return name
 	}
 	// A key as long as a container ID names that container or none: only a
 	// shorter one is looked up by its short ID.
-	if len(strings.TrimPrefix(listed, "sha256:")) < containerIDLen {
+	if len(strings.TrimPrefix(Clean(sf.container, 128), "sha256:")) < containerIDLen {
 		for _, r := range s.app.Containers.all {
 			if ShortID(r.ID) == "" {
 				continue

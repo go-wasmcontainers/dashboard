@@ -168,6 +168,11 @@ func TestPaneOwnerSkipsARowWithNothingToShow(t *testing.T) {
 			t.Errorf("container %q: title %q, want %q", c, r.Title, want)
 		}
 	}
+	// Not even to the key that is the row's ID as it stands.
+	a.Surfaces.Open(3, "sha256:", 7, 10, 10)
+	if r, _ := a.Surfaces.Find(3); strings.Contains(r.Title, "prefix") {
+		t.Errorf("container %q: title %q", "sha256:", r.Title)
+	}
 }
 
 // TestPaneOwnerAllocations: looking for a pane's row costs the same however
