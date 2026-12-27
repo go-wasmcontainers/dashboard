@@ -81,6 +81,9 @@ func (s *Scene) syncPanes() {
 		} else {
 			p.sound.Text().Set(fmt.Sprintf("sound %d%%", r.Volume))
 		}
+		if r.NoSound {
+			p.sound.Text().Set("no sound control")
+		}
 		p.title.Text().Set(r.Title)
 		p.status.Text().Set(r.Status)
 		p.closed, p.shown = r.Closed, r.Shown

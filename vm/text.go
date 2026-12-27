@@ -15,6 +15,10 @@ import (
 // the result is bounded to max runes. Names, labels, commands and images
 // all come from the container's side; nothing of theirs is interpreted.
 func Clean(s string, max int) string {
+	// Nothing to change: no copy, so a scan over many IDs allocates nothing.
+	if plain(s, max) {
+		return s
+	}
 	var b strings.Builder
 	n := 0
 	for _, r := range s {
@@ -34,6 +38,20 @@ func Clean(s string, max int) string {
 		n++
 	}
 	return b.String()
+}
+
+// plain reports whether s is at most max bytes, all printable ASCII: Clean
+// keeps such a string as it is.
+func plain(s string, max int) bool {
+	if len(s) > max {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] >= 0x7f {
+			return false
+		}
+	}
+	return true
 }
 
 // maxField bounds one table cell.

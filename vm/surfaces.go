@@ -3,6 +3,7 @@ package vm
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/go-widgets/mvvm"
@@ -38,10 +39,16 @@ type SurfaceRow struct {
 	// container: two panes of one container show the same.
 	Volume int
 	Muted  bool
+	// NoSound: the pane's container key is over the page's bound, so it has
+	// no level: Volume and Muted say nothing.
+	NoSound bool
 }
 
 // VolumeStep is how much one press of a pane's volume buttons changes it.
 const VolumeStep = 10
+
+// containerIDLen is the length of a container's full ID (a SHA-256 in hex).
+const containerIDLen = 64
 
 type surface struct {
 	row        SurfaceRow
@@ -106,6 +113,14 @@ func (s *Surfaces) container(id uint32) string {
 // change applies a level change to pane id's container. A refusal is said on
 // the app's error line: the pane has nowhere of its own to show it.
 func (s *Surfaces) change(id uint32, f func(container string)) {
+	// A key too long to keep names no sound: said, like any other refusal.
+	if sf, ok := s.byID[id]; ok && sf.label != "" {
+		why := fmt.Sprintf("sound: this pane's container key is over %d UTF-16 units, so it has no level to set", MaxAudioKey)
+		s.app.Sound.Refused.Set(why)
+		s.app.Error.Set(why)
+		s.said = why
+		return
+	}
 	c := s.container(id)
 	if c == "" {
 		return
@@ -320,25 +335,32 @@ func (s *Surfaces) owner(sf *surface) string {
 	// A row's ID is the engine's cleaned (Containers.apply): the key, given
 	// as it is, is also compared cleaned the same way.
 	listed := Clean(sf.container, 128)
-	// Full and cleaned matches are looked at first: an earlier row that only
-	// shares the short ID must not take the name. A row with no ID names none.
-	var full, rest []ContainerRow
-	for i := 0; i < s.app.Containers.Rows.Len(); i++ {
-		switch r := s.app.Containers.Rows.At(i); {
-		case r.ID == "":
-		case r.ID == sf.container || r.ID == listed:
-			full = append(full, r)
-		default:
-			rest = append(rest, r)
+	// A key as long as a container ID names that container or none: only a
+	// shorter one is looked up by its short ID.
+	short := len(strings.TrimPrefix(listed, "sha256:")) < containerIDLen
+	// The first row sharing the short ID, kept until no row is the key: an
+	// earlier one must not take the name from a full or cleaned match.
+	name, found := "", false
+	// Every row, the ones the search box hides too.
+	for _, r := range s.app.Containers.all {
+		// A row with nothing to show for an ID names no pane.
+		if ShortID(r.ID) == "" {
+			continue
 		}
-	}
-	for _, r := range append(full, rest...) {
 		if r.ID == sf.container || ShortID(r.ID) == ShortID(sf.container) {
-			return r.Name
+			if r.ID == sf.container {
+				return r.Name
+			}
+			if short && !found {
+				name, found = r.Name, true
+			}
 		}
 		if r.ID == listed {
 			return r.Name
 		}
+	}
+	if found {
+		return name
 	}
 	// The engine's text: cleaned before any of it is shown.
 	shown := Clean(sf.container, 64)
@@ -356,6 +378,9 @@ func (s *Surfaces) publish() {
 		r := sf.row
 		r.Title = fmt.Sprintf("%s — surface %d", s.owner(sf), id)
 		r.Volume, r.Muted = s.app.Sound.Level(sf.container)
+		if sf.label != "" {
+			r.Volume, r.Muted, r.NoSound = 0, false, true
+		}
 		switch {
 		case r.Closed:
 			r.Status = fmt.Sprintf("%dx%d, closed", r.W, r.H)
