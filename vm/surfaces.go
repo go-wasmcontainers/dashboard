@@ -348,9 +348,6 @@ func (s *Surfaces) owner(sf *surface) string {
 			continue
 		}
 		if r.ID == sf.container || ShortID(r.ID) == ShortID(sf.container) {
-			if r.ID == sf.container {
-				return r.Name
-			}
 			if short && !found {
 				name, found = r.Name, true
 			}
