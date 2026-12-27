@@ -3,6 +3,7 @@ package vm
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/go-widgets/mvvm"
@@ -38,14 +39,21 @@ type SurfaceRow struct {
 	// container: two panes of one container show the same.
 	Volume int
 	Muted  bool
+	// NoSound: the pane's container key is over the page's bound, so it has
+	// no level: Volume and Muted say nothing.
+	NoSound bool
 }
 
 // VolumeStep is how much one press of a pane's volume buttons changes it.
 const VolumeStep = 10
 
+// containerIDLen is the length of a container's full ID (a SHA-256 in hex).
+const containerIDLen = 64
+
 type surface struct {
 	row        SurfaceRow
 	container  string
+	label      string // the text of a container key too long to keep
 	pid        uint32
 	pending    Frame
 	pendingSeq uint64
@@ -67,6 +75,8 @@ type Surfaces struct {
 	ack   func(surface uint32, seq uint64)
 	input func(SurfaceInput)
 	byID  map[uint32]*surface
+	// said is the last sound refusal a pane put on the app's error line.
+	said string
 	// Rows are the panes, by surface ID.
 	Rows *mvvm.ObservableList[SurfaceRow]
 }
@@ -76,6 +86,13 @@ type Surfaces struct {
 func newSurfaces(a *App) *Surfaces {
 	s := &Surfaces{app: a, byID: map[uint32]*surface{}, Rows: mvvm.NewObservableList[SurfaceRow]()}
 	a.Sound.Revision.SubscribeChanged(s.publish)
+	// A level that took since, from a pane or the graph, ends the refusal a
+	// pane put on the error line; any other error stays.
+	a.Sound.Refused.SubscribeChanged(func() {
+		if a.Sound.Refused.Get() == "" && a.Error.Get() == s.said {
+			a.Error.Set("")
+		}
+	})
 	return s
 }
 
@@ -96,6 +113,14 @@ func (s *Surfaces) container(id uint32) string {
 // change applies a level change to pane id's container. A refusal is said on
 // the app's error line: the pane has nowhere of its own to show it.
 func (s *Surfaces) change(id uint32, f func(container string)) {
+	// A key too long to keep names no sound: said, like any other refusal.
+	if sf, ok := s.byID[id]; ok && sf.label != "" {
+		why := fmt.Sprintf("sound: this pane's container key is over %d UTF-16 units, so it has no level to set", MaxAudioKey)
+		s.app.Sound.Refused.Set(why)
+		s.app.Error.Set(why)
+		s.said = why
+		return
+	}
 	c := s.container(id)
 	if c == "" {
 		return
@@ -103,6 +128,7 @@ func (s *Surfaces) change(id uint32, f func(container string)) {
 	f(c)
 	if why := s.app.Sound.Refused.Get(); why != "" {
 		s.app.Error.Set(why)
+		s.said = why
 	}
 }
 
@@ -151,8 +177,14 @@ func (s *Surfaces) Open(id uint32, container string, pid uint32, w, h int) {
 	s.drop(sf)
 	w, h = size(w, h)
 	// The container is the pane's audio key: kept exactly as given, and
-	// cleaned where it is shown (owner).
-	*sf = surface{container: container, pid: pid, row: SurfaceRow{ID: id, W: w, H: h}}
+	// cleaned where it is shown (owner). One over the page's bound is not
+	// kept at all: the page cannot name it, and it is never shortened.
+	// Only a bounded, cleaned text of it is left, for the title.
+	label := ""
+	if overAudioKey(container) {
+		container, label = "", Clean(container, 64)
+	}
+	*sf = surface{container: container, label: label, pid: pid, row: SurfaceRow{ID: id, W: w, H: h}}
 	s.publish()
 }
 
@@ -288,24 +320,55 @@ func (s *Surfaces) IDs() []uint32 {
 	return ids
 }
 
+// exactOwner is the name of the row whose ID is the surface's key, and whether
+// there is one. Every row is looked at, the ones the search box hides too.
+func (s *Surfaces) exactOwner(sf *surface) (name string, found bool) {
+	// A row's ID is the engine's cleaned (Containers.apply): the key, given
+	// as it is, is also compared cleaned the same way.
+	listed := Clean(sf.container, 128)
+	for _, r := range s.app.Containers.all {
+		// A row with nothing to show for an ID names no pane.
+		if ShortID(r.ID) == "" {
+			continue
+		}
+		if r.ID == sf.container {
+			return r.Name, true
+		}
+		if r.ID == listed {
+			return r.Name, true
+		}
+	}
+	return "", false
+}
+
 // owner names the container of a surface: its name when the engine says
 // which container it is (and the dashboard knows it), else its ID, else
 // the process.
 func (s *Surfaces) owner(sf *surface) string {
+	// A key over the bound names no row: only its text is shown.
+	if sf.label != "" {
+		return ShortID(sf.label)
+	}
 	// The engine did not say: no row is it, not even one listed with no ID.
 	if sf.container == "" {
 		return fmt.Sprintf("pid %d", sf.pid)
 	}
-	// A row's ID is the engine's cleaned (Containers.apply): the key, given
-	// as it is, is also compared cleaned the same way.
-	listed := Clean(sf.container, 128)
-	for i := 0; i < s.app.Containers.Rows.Len(); i++ {
-		r := s.app.Containers.Rows.At(i)
-		if r.ID == sf.container || ShortID(r.ID) == ShortID(sf.container) {
-			return r.Name
-		}
-		if r.ID == listed {
-			return r.Name
+	// The row that is the key comes first: an earlier one that only shares the
+	// short ID must not take the name.
+	name, found := s.exactOwner(sf)
+	if found {
+		return name
+	}
+	// A key as long as a container ID names that container or none: only a
+	// shorter one is looked up by its short ID.
+	if len(strings.TrimPrefix(Clean(sf.container, 128), "sha256:")) < containerIDLen {
+		for _, r := range s.app.Containers.all {
+			if ShortID(r.ID) == "" {
+				continue
+			}
+			if r.ID == sf.container || ShortID(r.ID) == ShortID(sf.container) {
+				return r.Name
+			}
 		}
 	}
 	// The engine's text: cleaned before any of it is shown.
@@ -324,6 +387,9 @@ func (s *Surfaces) publish() {
 		r := sf.row
 		r.Title = fmt.Sprintf("%s — surface %d", s.owner(sf), id)
 		r.Volume, r.Muted = s.app.Sound.Level(sf.container)
+		if sf.label != "" {
+			r.Volume, r.Muted, r.NoSound = 0, false, true
+		}
 		switch {
 		case r.Closed:
 			r.Status = fmt.Sprintf("%dx%d, closed", r.W, r.H)

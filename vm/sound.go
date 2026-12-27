@@ -76,6 +76,19 @@ func ValidAudioKey(key string) bool {
 	return true
 }
 
+// overAudioKey reports whether key is over MaxAudioKey, reading no further
+// than the bound.
+func overAudioKey(key string) bool {
+	units := 0
+	for _, r := range key {
+		units += utf16.RuneLen(r)
+		if units > MaxAudioKey {
+			return true
+		}
+	}
+	return false
+}
+
 // SetAudio sets how a container's level reaches the page's audio graph. f
 // reports whether the page took the level; false is a refusal the dashboard
 // shows (Refused) instead of a mute that sounds on.

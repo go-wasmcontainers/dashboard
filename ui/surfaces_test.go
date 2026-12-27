@@ -220,3 +220,15 @@ func TestSurfacePanes(t *testing.T) {
 		}
 	}
 }
+
+// A pane with no sound to set shows no level.
+func TestSurfacePaneWithoutSound(t *testing.T) {
+	r := newRig(t)
+	r.until("engine", func(p Probe) bool { return strings.HasPrefix(p.Status[0], "engine test") })
+	r.app.Surfaces.Open(1, strings.Repeat("z", vm.MaxAudioKey+1), 7, 640, 480)
+	r.app.View.Set(vm.ViewSurfaces)
+	r.frame()
+	if s := r.s.Probe().SurfaceSound[0]; s != "no sound control" {
+		t.Errorf("sound line %q", s)
+	}
+}
